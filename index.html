@@ -473,7 +473,7 @@ async function startNav(){
   startT=Date.now();startPred=active.pred;lastCheck=Date.now();
   say('Route gestart. '+fmtMin(active.pred).replace(' u ',' uur ')+' rijden.');
   $('top').style.display='none';$('navTop').style.display='block';muteIcon();['mute','speedo'].forEach(k=>$(k).style.display='block');
-  rawInc=[];rawCam=[];alertSaid={};incT=camT=0;curLoc=null;refreshAlerts(true);$('res').style.display='none';
+  rawInc=[];rawCam=[];alertSaid={};incT=camT=0;curLoc=null;refreshAlerts(true);gpsChip();$('res').style.display='none';
   try{if('wakeLock'in navigator)wake=await navigator.wakeLock.request('screen');}catch(e){}
   draw();navSheet();navUpdate();
 }
@@ -549,7 +549,7 @@ function stopNav(arrived){
   if(arrived){const actual=(Date.now()-startT)/1000;
     if(!cfg.sim){trips.push({n:dest.name,t:startT,p:Math.round(startPred),a:Math.round(actual)});trips=trips.slice(-200);store.set('sluip.trips',trips);}
     toast('Aangekomen · '+fmtMin(actual)+' gereden, voorspeld was '+fmtMin(startPred),7000);}
-  saveLearn();clearAll();mapAlerts();
+  saveLearn();clearAll();mapAlerts();gpsChip();
 }
 
 /* ---- elke minuut: alles opnieuw doorrekenen ---- */
