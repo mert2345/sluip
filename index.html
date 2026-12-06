@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Sluip">
 <meta name="theme-color" content="#0e131d">
 <title>Sluip – slimme routes</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css">
 <style>
 :root{--bg:#0e131d;--card:#171e2c;--line:#283246;--txt:#eef2f8;--mut:#93a0b8;--acc:#3ddc97;--warn:#ffb020;--bad:#ff5d5d}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -39,7 +39,11 @@ input[type=text],input[type=password]{width:100%;font:inherit;color:var(--txt);b
 #res div:last-child{border:0}
 #res small{color:var(--mut);display:block}
 .round{width:50px;height:50px;padding:0;border-radius:50%;background:var(--card);border:1px solid var(--line);font-size:20px;box-shadow:0 4px 18px #0008}
-#recenter{position:fixed;z-index:1000;right:10px;bottom:calc(250px + env(safe-area-inset-bottom));display:none}
+#recenter{position:fixed;z-index:1000;right:10px;bottom:calc(175px + env(safe-area-inset-bottom));display:none}
+#mute{position:fixed;z-index:1000;right:10px;bottom:calc(235px + env(safe-area-inset-bottom));display:none}
+.pin{width:20px;height:20px;border-radius:50%;background:#ff5d5d;border:3px solid #fff}
+.me{width:32px;height:32px;border-radius:50%;background:#3b82f6;border:3px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 7px #3b82f633}
+.maplibregl-ctrl-bottom-right{bottom:auto;top:calc(70px + env(safe-area-inset-top))}
 #sheet{position:fixed;z-index:1000;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));max-height:60vh;overflow-y:auto;box-shadow:0 -6px 24px #0009}
 .mut{color:var(--mut)}.sm{font-size:13px}
 .row{display:flex;gap:8px;align-items:center}
@@ -63,8 +67,6 @@ label.t input{width:22px;height:22px;accent-color:var(--acc)}
 .fc{display:flex;justify-content:space-between;padding:9px 12px;border-radius:10px;background:var(--card);margin-bottom:6px}
 .fc.best{outline:1px solid var(--acc)}
 a{color:var(--acc)}
-.leaflet-control-attribution{font-size:9px;background:#0008!important;color:#aaa!important}
-.leaflet-control-attribution a{color:#aaa}
 </style>
 </head>
 <body>
@@ -92,6 +94,7 @@ a{color:var(--acc)}
 
 </div>
 
+<button class="round" id="mute" aria-label="Spraak aan of uit">🔊</button>
 <button class="round" id="recenter" aria-label="Centreren">◎</button>
 
 <div id="sheet"></div>
@@ -107,6 +110,7 @@ a{color:var(--acc)}
   <label class="t">Automatisch wisselen naar snellere route <input type="checkbox" id="auto"></label>
   <label class="t">Gesproken aanwijzingen <input type="checkbox" id="voice"></label>
   <label class="t">Verkeersdrukte op de kaart <input type="checkbox" id="traffic"></label>
+  <label class="t">Kaart draait mee met de rijrichting <input type="checkbox" id="rotate"></label>
   <label class="t">Vermijd snelwegen <input type="checkbox" id="avMotor"></label>
   <label class="t">Vermijd tolwegen <input type="checkbox" id="avToll"></label>
   <label class="t">Vermijd veerboten <input type="checkbox" id="avFerry"></label>
@@ -124,7 +128,7 @@ a{color:var(--acc)}
 
 <div id="toast"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js"></script>
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
@@ -132,7 +136,7 @@ const store={
   get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
 };
-let cfg=Object.assign({key:'',threshold:2,auto:false,voice:true,traffic:true,avMotor:false,avToll:false,avFerry:false,avUnpaved:true,sim:false},store.get('sluip.cfg',{}));
+let cfg=Object.assign({key:'',threshold:2,auto:false,voice:true,traffic:true,rotate:true,avMotor:false,avToll:false,avFerry:false,avUnpaved:true,sim:false},store.get('sluip.cfg',{}));
 let learn=store.get('sluip.learn',{});      // cel+richting+tijdvak -> [aantal keer gereden, meters, seconden]
 let trips=store.get('sluip.trips',[]);      // afgeronde ritten: voorspeld vs. werkelijk
 let stats=Object.assign({km:0},store.get('sluip.stats',{}));
@@ -259,33 +263,50 @@ function say(t){if(!cfg.voice||!('speechSynthesis'in window))return;if(t===saidT
 let pos=null,dest=null,options=[],sel=0,active=null,navigating=false,follow=true,pending=null,pendingT=0;
 let lastCheck=0,checking=false,offCount=0,startT=0,startPred=0,simOff=0,wake=null,curLoc=null;
 
-/* ---- kaart ---- */
-const map=L.map('map',{zoomControl:false}).setView([52.07,4.31],12);
-let base,flow;const routeLayer=L.layerGroup().addTo(map);
-let me=null,destM=null;
+/* ---- kaart (MapLibre: kan draaien en kantelen, straatnamen blijven rechtop) ---- */
+const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/dark',center:[4.31,52.07],zoom:12,maxPitch:65,attributionControl:{compact:true}});
+let mapReady=false,me=null,destM=null,camBrg=0;
+const fc=f=>({type:'FeatureCollection',features:f});
+const line=(r,props)=>({type:'Feature',properties:props||{},geometry:{type:'LineString',coordinates:r.pts.map(p=>[p.lon,p.lat])}});
+map.on('load',()=>{
+  ['alts','pending','route'].forEach(id=>map.addSource(id,{type:'geojson',data:fc([])}));
+  const lay=(id,col,w)=>map.addLayer({id,type:'line',source:id,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':col,'line-width':w,'line-opacity':.92}});
+  lay('alts','#7a879c',5);lay('pending','#ffb020',6);lay('route','#3ddc97',7);
+  map.on('click','alts',e=>{if(navigating)return;sel=e.features[0].properties.i;draw();showOptions();});
+  mapReady=true;setTiles();draw();
+});
 function setTiles(){
-  if(base)map.removeLayer(base);if(flow){map.removeLayer(flow);flow=null;}
-  if(!cfg.key){base=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);return;}
-  base=L.tileLayer('https://api.tomtom.com/map/1/tile/basic/night/{z}/{x}/{y}.png?tileSize=256&key='+encodeURIComponent(cfg.key),{maxZoom:22,attribution:'© TomTom'}).addTo(map);
-  if(cfg.traffic)flow=L.tileLayer('https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key='+encodeURIComponent(cfg.key),{maxZoom:22,opacity:.75}).addTo(map);
-}
-map.on('dragstart',()=>{if(navigating){follow=false;$('recenter').style.display='block';}});
-$('recenter').onclick=()=>{follow=true;$('recenter').style.display='none';if(pos)map.setView([pos.lat,pos.lon],Math.max(map.getZoom(),16));};
-map.on('click',e=>{if(cfg.sim&&!navigating){onFix({lat:e.latlng.lat,lon:e.latlng.lng,speed:0,heading:null,acc:5,t:Date.now(),sim:true});toast('Startpunt gezet');}});
-
-function draw(){
-  routeLayer.clearLayers();
-  const ll=r=>r.pts.map(p=>[p.lat,p.lon]);
-  if(navigating&&active){
-    if(pending)L.polyline(ll(pending),{color:'#ffb020',weight:6,opacity:.9}).addTo(routeLayer);
-    L.polyline(ll(active),{color:'#3ddc97',weight:7,opacity:.95}).addTo(routeLayer);
-  }else{
-    options.forEach((r,i)=>{if(i!==sel)L.polyline(ll(r),{color:'#7a879c',weight:5,opacity:.8}).addTo(routeLayer).on('click',()=>{sel=i;draw();showOptions();});});
-    if(options[sel])L.polyline(ll(options[sel]),{color:'#3ddc97',weight:7,opacity:.95}).addTo(routeLayer);
+  if(!mapReady)return;
+  if(map.getLayer('flow'))map.removeLayer('flow');if(map.getSource('flow'))map.removeSource('flow');
+  if(cfg.key&&cfg.traffic){
+    map.addSource('flow',{type:'raster',tiles:['https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key='+encodeURIComponent(cfg.key)],tileSize:256,attribution:'Verkeer © TomTom'});
+    map.addLayer({id:'flow',type:'raster',source:'flow',paint:{'raster-opacity':.75}},'alts');
   }
-  if(dest){if(!destM)destM=L.circleMarker([dest.lat,dest.lon],{radius:9,color:'#fff',weight:3,fillColor:'#ff5d5d',fillOpacity:1}).addTo(map);else destM.setLatLng([dest.lat,dest.lon]);}
-  else if(destM){map.removeLayer(destM);destM=null;}
 }
+map.on('dragstart',e=>{if(navigating&&e.originalEvent){follow=false;$('recenter').style.display='block';}});
+$('recenter').onclick=()=>{follow=true;$('recenter').style.display='none';if(navigating)camera();else if(pos)map.easeTo({center:[pos.lon,pos.lat],zoom:Math.max(map.getZoom(),15)});};
+map.on('click',e=>{if(cfg.sim&&!navigating&&!(mapReady&&map.queryRenderedFeatures(e.point,{layers:['alts']}).length)){onFix({lat:e.lngLat.lat,lon:e.lngLat.lng,speed:0,heading:null,acc:5,t:Date.now(),sim:true});toast('Startpunt gezet');}});
+function mkEl(html){const el=document.createElement('div');el.innerHTML=html;return el.firstChild;}
+function draw(){
+  if(!mapReady)return;
+  const nav=navigating&&active,main=nav?active:options[sel];
+  map.getSource('alts').setData(fc(nav?[]:options.map((r,i)=>line(r,{i})).filter((f,i)=>i!==sel)));
+  map.getSource('pending').setData(fc(nav&&pending?[line(pending)]:[]));
+  map.getSource('route').setData(fc(main?[line(main)]:[]));
+  if(dest){if(!destM)destM=new maplibregl.Marker({element:mkEl('<div class="pin"></div>')}).setLngLat([dest.lon,dest.lat]).addTo(map);else destM.setLngLat([dest.lon,dest.lat]);}
+  else if(destM){destM.remove();destM=null;}
+}
+/* tijdens het rijden: kaart draait mee met de rijrichting, gekanteld, met de auto onderin beeld */
+function camera(){
+  if(!follow||!pos)return;
+  const v=pos.speed||0;
+  if(cfg.rotate){
+    camBrg=active&&curLoc&&curLoc.d<40?pointAt(active,curLoc.off+12).brg:(v>2&&pos.heading!=null?pos.heading:camBrg);
+    map.easeTo({center:[pos.lon,pos.lat],bearing:camBrg,pitch:55,zoom:v>25?15.6:v>14?16.3:17,offset:[0,Math.round(innerHeight*.17)],duration:1000,easing:t=>t});
+  }else map.easeTo({center:[pos.lon,pos.lat],bearing:0,pitch:0,zoom:Math.max(map.getZoom(),16),duration:1000,easing:t=>t});
+}
+function muteIcon(){$('mute').textContent=cfg.voice?'🔊':'🔇';}
+$('mute').onclick=()=>{cfg.voice=!cfg.voice;store.set('sluip.cfg',cfg);muteIcon();if(!cfg.voice){try{speechSynthesis.cancel();}catch(e){}}toast(cfg.voice?'Spraak aan':'Spraak uit',1500);};
 
 /* ---- positie ---- */
 function onFix(f){
@@ -293,8 +314,9 @@ function onFix(f){
   const prev=pos;
   if(f.heading==null||isNaN(f.heading))f.heading=prev?prev.heading:null;
   pos=f;
-  if(!me)me=L.circleMarker([f.lat,f.lon],{radius:9,color:'#fff',weight:3,fillColor:'#3b82f6',fillOpacity:1}).addTo(map);else me.setLatLng([f.lat,f.lon]);
-  if(!prev&&!dest)map.setView([f.lat,f.lon],15);
+  if(!me)me=new maplibregl.Marker({element:mkEl('<div class="me"><svg viewBox="0 0 20 20" width="16" height="16"><path d="M10 2L17 17L10 13L3 17Z" fill="#fff"/></svg></div>'),rotationAlignment:'map',pitchAlignment:'map'}).setLngLat([f.lon,f.lat]).addTo(map);else me.setLngLat([f.lon,f.lat]);
+  if(f.heading!=null)me.setRotation(f.heading);
+  if(!prev&&!dest)map.jumpTo({center:[f.lon,f.lat],zoom:15});
   if(prev&&!f.sim&&!prev.sim&&(f.acc||0)<40)learnFix(prev,f);
   if(navigating)navUpdate();
 }
@@ -317,7 +339,7 @@ async function chooseDest(d){
   if(!pos){toast(cfg.sim?'Tik eerst op de kaart om je startpunt te kiezen':'Wacht op gps-signaal…');return;}
   dest=d;sheet('<div class="mut">Routes berekenen…</div>');
   try{options=await fetchRoutes(pos,dest);sel=0;if(!options.length)throw new Error('Geen route gevonden');
-    draw();map.fitBounds(L.latLngBounds(options[0].pts.map(p=>[p.lat,p.lon])),{paddingTopLeft:[30,90],paddingBottomRight:[30,280]});showOptions();
+    draw();const b=new maplibregl.LngLatBounds();options.forEach(r=>r.pts.forEach(p=>b.extend([p.lon,p.lat])));map.fitBounds(b,{padding:{top:90,bottom:300,left:40,right:40},bearing:0,pitch:0});showOptions();
   }catch(e){sheet('<div>'+esc(e.message)+'</div>');}
 }
 
@@ -373,7 +395,7 @@ async function startNav(){
   active=options[sel];navigating=true;follow=true;pending=null;offCount=0;said={};simOff=0;iconKey='';laneKey=null;
   startT=Date.now();startPred=active.pred;lastCheck=Date.now();
   say('Route gestart. '+fmtMin(active.pred).replace(' u ',' uur ')+' rijden.');
-  $('top').style.display='none';$('navTop').style.display='block';$('res').style.display='none';
+  $('top').style.display='none';$('navTop').style.display='block';muteIcon();$('mute').style.display='block';$('res').style.display='none';
   try{if('wakeLock'in navigator)wake=await navigator.wakeLock.request('screen');}catch(e){}
   draw();navSheet();navUpdate();
 }
@@ -387,7 +409,7 @@ function remaining(){if(!active||!curLoc)return 0;const frac=active.time>0?1-tim
 function navUpdate(){
   if(!active||!pos)return;
   curLoc=locate(active,pos);
-  if(follow)map.setView([pos.lat,pos.lon],Math.max(map.getZoom(),16),{animate:true});
+  camera();
   const left=active.len-curLoc.off;
   if(left<40&&curLoc.d<60){stopNav(true);return;}
   if(curLoc.d>60){if(++offCount>=3&&!checking)recheck(true);}else offCount=0;
@@ -418,7 +440,7 @@ function navUpdate(){
 }
 function stopNav(arrived){
   navigating=false;if(wake){try{wake.release();}catch(e){}wake=null;}
-  $('banner').style.display='none';$('recenter').style.display='none';$('navTop').style.display='none';$('top').style.display='flex';
+  $('banner').style.display='none';$('recenter').style.display='none';$('navTop').style.display='none';$('top').style.display='flex';$('mute').style.display='none';map.easeTo({bearing:0,pitch:0,duration:600});
   if(arrived){const actual=(Date.now()-startT)/1000;
     if(!cfg.sim){trips.push({n:dest.name,t:startT,p:Math.round(startPred),a:Math.round(actual)});trips=trips.slice(-200);store.set('sluip.trips',trips);}
     toast('Aangekomen · '+fmtMin(actual)+' gereden, voorspeld was '+fmtMin(startPred),7000);}
@@ -460,7 +482,7 @@ setInterval(saveLearn,30000);
 document.addEventListener('visibilitychange',async()=>{if(document.hidden)saveLearn();else if(navigating&&'wakeLock'in navigator){try{wake=await navigator.wakeLock.request('screen');}catch(e){}}});
 
 /* ---- instellingen ---- */
-const checks=['auto','voice','traffic','avMotor','avToll','avFerry','avUnpaved','sim'];
+const checks=['auto','voice','traffic','rotate','avMotor','avToll','avFerry','avUnpaved','sim'];
 function openSettings(){
   $('key').value=cfg.key;$('th').value=cfg.threshold;$('thV').textContent=cfg.threshold;checks.forEach(k=>$(k).checked=!!cfg[k]);
   const n=Object.keys(learn).length;let err='';
@@ -470,7 +492,7 @@ function openSettings(){
 }
 $('gear').onclick=openSettings;
 $('th').oninput=()=>$('thV').textContent=$('th').value;
-$('close').onclick=()=>{cfg.key=$('key').value.trim();cfg.threshold=+$('th').value;checks.forEach(k=>cfg[k]=$(k).checked);store.set('sluip.cfg',cfg);setTiles();$('modal').style.display='none';};
+$('close').onclick=()=>{cfg.key=$('key').value.trim();cfg.threshold=+$('th').value;checks.forEach(k=>cfg[k]=$(k).checked);store.set('sluip.cfg',cfg);setTiles();muteIcon();$('modal').style.display='none';};
 $('exp').onclick=()=>{saveLearn();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({learn,trips,stats})],{type:'application/json'}));a.download='sluip-backup.json';a.click();};
 $('imp').onclick=()=>$('impFile').click();
 $('impFile').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(j.learn){learn=j.learn;trips=j.trips||[];stats=Object.assign({km:0},j.stats);dirty=true;saveLearn();store.set('sluip.trips',trips);toast('Back-up teruggezet');openSettings();}}catch(x){toast('Dit bestand kan niet gelezen worden');}};
