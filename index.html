@@ -258,10 +258,22 @@ async function fetchIncidents(bb){
   return(j.incidents||[]).map(i=>{const g=i.geometry||{},pr=i.properties||{},ln=g.type==='LineString',c=ln?g.coordinates[0]:g.coordinates;if(!c||!CAT[pr.iconCategory])return null;
     return{id:'i'+pr.id,cat:pr.iconCategory,lat:c[1],lon:c[0],brg:ln&&g.coordinates[1]?bearing({lat:c[1],lon:c[0]},{lat:g.coordinates[1][1],lon:g.coordinates[1][0]}):null,txt:(pr.events&&pr.events[0]&&pr.events[0].description)||'',delay:pr.delay||0};}).filter(Boolean);
 }
+/* flitsers: meerdere OpenStreetMap-servers proberen; wat ooit is opgehaald blijft op het toestel bewaard als reserve */
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+let camStore=store.get('sluip.cams',{});
 async function fetchCameras(bb){
   const q='[out:json][timeout:20];node["highway"="speed_camera"]('+[bb.s,bb.w,bb.n,bb.e].map(x=>x.toFixed(4)).join(',')+');out;';
-  const r=await fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q));if(!r.ok)throw new Error('Flitsers niet beschikbaar');
-  const j=await r.json();return(j.elements||[]).filter(e=>e.lat!=null).map(e=>({id:'c'+e.id,cat:'cam',lat:e.lat,lon:e.lon,brg:null,txt:'',max:e.tags&&parseInt(e.tags.maxspeed)||0}));
+  let ok=false;
+  for(const u of OVERPASS){
+    try{const c=new AbortController(),t=setTimeout(()=>c.abort(),12000),r=await fetch(u+'?data='+encodeURIComponent(q),{signal:c.signal});clearTimeout(t);
+      if(!r.ok)continue;const j=await r.json();if(!Array.isArray(j.elements))continue;
+      j.elements.forEach(e=>{if(e.lat!=null)camStore[e.id]=[+e.lat.toFixed(5),+e.lon.toFixed(5),(e.tags&&parseInt(e.tags.maxspeed))||0];});
+      const ks=Object.keys(camStore);if(ks.length>8000)ks.slice(0,ks.length-8000).forEach(k=>delete camStore[k]);
+      store.set('sluip.cams',camStore);ok=true;break;
+    }catch(e){}
+  }
+  const out=[];for(const id in camStore){const c=camStore[id];if(c[0]>=bb.s&&c[0]<=bb.n&&c[1]>=bb.w&&c[1]<=bb.e)out.push({id:'c'+id,cat:'cam',lat:c[0],lon:c[1],brg:null,txt:'',max:c[2]});}
+  out.fresh=ok;return out;
 }
 /* alleen meldingen die op de route liggen (en in jouw rijrichting), met de afstand langs de route */
 function onRoute(route,items){const out=[];items.forEach(it=>{const l=locate(route,it);if(l.d>(it.cat==='cam'?30:40))return;
@@ -466,7 +478,7 @@ async function refreshAlerts(force){
   if(!navigating||!active)return;
   const bb=bboxAhead(active,curLoc?curLoc.off:0,70);if(!bb)return;const now=Date.now(),jobs=[];
   if(cfg.incidents&&cfg.key&&(force||now-incT>300000)){incT=now;jobs.push(fetchIncidents(bb).then(r=>{rawInc=r;}).catch(()=>{}));}
-  if(cfg.cameras&&(force||now-camT>1200000)){camT=now;jobs.push(fetchCameras(bb).then(r=>{rawCam=r;}).catch(()=>{}));}
+  if(cfg.cameras&&(force||now-camT>1200000)){camT=now;jobs.push(fetchCameras(bb).then(r=>{rawCam=r;if(!r.fresh)camT=Date.now()-1080000;}).catch(()=>{}));}   // mislukt: over 2 min opnieuw
   if(!cfg.incidents)rawInc=[];if(!cfg.cameras)rawCam=[];
   if(jobs.length){await Promise.all(jobs);mapAlerts();}
 }
