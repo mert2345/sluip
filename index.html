@@ -21,6 +21,7 @@ button.bad{background:var(--bad);color:#fff;font-weight:700}
 input[type=text],input[type=password]{width:100%;font:inherit;color:var(--txt);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 14px;outline:none}
 #topwrap{position:fixed;z-index:1000;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px}
 #top{display:flex;gap:8px}
+#gps{display:none;background:#3a2a05;border:1px solid var(--warn);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.35}
 #navTop{display:none;background:#0b3b2a;border:1px solid #1d6b4c;border-radius:16px;padding:12px 14px;box-shadow:0 6px 22px #000a}
 #navTop .man{display:flex;align-items:center;gap:12px}
 #mIcon{color:#fff;flex:0 0 auto;line-height:0}
@@ -94,6 +95,7 @@ a{color:var(--acc)}
   <button class="round" id="gear" aria-label="Instellingen">⚙</button>
 </div>
 
+<div id="gps"></div>
 <div id="navTop">
   <div class="man"><div id="mIcon"></div><div style="flex:1;min-width:0"><div id="mDist"></div><div id="mRoad"></div><div id="mSub"></div></div></div>
   <div id="lanes"></div>
@@ -381,10 +383,24 @@ function onFix(f){
   if(prev&&!f.sim&&!prev.sim&&(f.acc||0)<40)learnFix(prev,f);
   if(navigating)navUpdate();
 }
-if('geolocation'in navigator){
-  navigator.geolocation.watchPosition(p=>onFix({lat:p.coords.latitude,lon:p.coords.longitude,speed:p.coords.speed||0,heading:p.coords.heading,acc:p.coords.accuracy,t:Date.now()}),
-    e=>{if(!pos&&!cfg.sim)toast(e.code===1?'Locatie geweigerd – zet locatietoegang aan voor deze site':'Nog geen gps-signaal');},
+/* gps starten, met een duidelijke statusmelding zolang er geen positie is */
+let gpsWatch=null,gpsErr=0;
+function gpsChip(){
+  const c=$('gps');let t='';
+  if(cfg.sim)t='Simulatie staat aan: je echte gps wordt genegeerd. Tik hier om simulatie uit te zetten.';
+  else if(!('geolocation'in navigator)||!isSecureContext)t='Deze browser geeft geen locatie door. Open de app via het https-adres in Safari.';
+  else if(gpsErr===1)t='Locatie is geweigerd. iPhone: Instellingen → Privacy en beveiliging → Locatievoorzieningen → Safari-websites → "Bij gebruik van app" en "Exacte locatie" aan. Tik daarna hier.';
+  else if(!pos)t=gpsErr?'Nog geen gps-signaal. Ga naar buiten of bij een raam staan. Tik om opnieuw te proberen.':'Zoeken naar gps…';
+  c.textContent=t;c.style.display=t&&!navigating?'block':'none';
+}
+function startGps(){
+  if(!('geolocation'in navigator))return gpsChip();
+  if(gpsWatch!=null)navigator.geolocation.clearWatch(gpsWatch);
+  gpsWatch=navigator.geolocation.watchPosition(
+    q=>{gpsErr=0;onFix({lat:q.coords.latitude,lon:q.coords.longitude,speed:q.coords.speed||0,heading:q.coords.heading,acc:q.coords.accuracy,t:Date.now()});gpsChip();},
+    e=>{gpsErr=e.code||2;gpsChip();},
     {enableHighAccuracy:true,maximumAge:1000,timeout:20000});
+  gpsChip();
 }
 
 /* ---- zoeken ---- */
@@ -582,14 +598,15 @@ function openSettings(){
 }
 $('gear').onclick=openSettings;
 $('th').oninput=()=>$('thV').textContent=$('th').value;
-$('close').onclick=()=>{cfg.key=$('key').value.trim();cfg.mapStyle=$('mapStyle').value;cfg.threshold=+$('th').value;checks.forEach(k=>cfg[k]=$(k).checked);store.set('sluip.cfg',cfg);applyStyle();setTiles();muteIcon();$('modal').style.display='none';};
+$('close').onclick=()=>{cfg.key=$('key').value.trim();cfg.mapStyle=$('mapStyle').value;cfg.threshold=+$('th').value;checks.forEach(k=>cfg[k]=$(k).checked);store.set('sluip.cfg',cfg);applyStyle();setTiles();muteIcon();gpsChip();$('modal').style.display='none';};
 $('exp').onclick=()=>{saveLearn();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({learn,trips,stats})],{type:'application/json'}));a.download='sluip-backup.json';a.click();};
 $('imp').onclick=()=>$('impFile').click();
 $('impFile').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(j.learn){learn=j.learn;trips=j.trips||[];stats=Object.assign({km:0},j.stats);dirty=true;saveLearn();store.set('sluip.trips',trips);toast('Back-up teruggezet');openSettings();}}catch(x){toast('Dit bestand kan niet gelezen worden');}};
 let wipeArmed=0;
 $('wipe').onclick=()=>{if(Date.now()-wipeArmed<4000){learn={};trips=[];stats={km:0};dirty=true;saveLearn();store.set('sluip.trips',trips);$('wipe').textContent='Geleerde data wissen';openSettings();toast('Gewist');}else{wipeArmed=Date.now();$('wipe').textContent='Tik nogmaals om alles te wissen';setTimeout(()=>$('wipe').textContent='Geleerde data wissen',4000);}};
 
-setTiles();idle();if(!cfg.key)openSettings();
+$('gps').onclick=()=>{if(cfg.sim){cfg.sim=false;store.set('sluip.cfg',cfg);toast('Simulatie uit');}gpsErr=0;startGps();};
+setTiles();idle();startGps();if(!cfg.key)openSettings();
 </script>
 </body>
 </html>
