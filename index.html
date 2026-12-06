@@ -509,10 +509,10 @@ function laneHtml(sec){return sec.lanes.map(l=>{const on=!!l.follow;let inner=''
   return'<div class="lane'+(on?' on':'')+'">'+svg(inner,30)+'</div>';}).join('');}
 
 /* ---- navigeren ---- */
-let said={},iconKey='',laneKey=null;
+let said={},iconKey='',laneKey=null,paceRoute=null,paceOff=0,paceT=0,paceA=0,paceP=0;
 async function startNav(){
   active=options[sel];navigating=true;follow=true;pending=null;offCount=0;said={};simOff=0;iconKey='';laneKey=null;
-  startT=Date.now();startPred=active.pred;lastCheck=Date.now();
+  startT=Date.now();startPred=active.pred;lastCheck=Date.now();paceRoute=null;paceT=0;paceA=0;paceP=0;
   say('Route gestart. '+fmtMin(active.pred).replace(' u ',' uur ')+' rijden.');
   $('top').style.display='none';$('navTop').style.display='block';muteIcon();['mute','speedo'].forEach(k=>$(k).style.display='block');
   rawInc=[];rawCam=[];alertSaid={};incT=camT=0;curLoc=null;refreshAlerts(true);gpsChip();$('res').style.display='none';
@@ -521,7 +521,7 @@ async function startNav(){
 }
 function navSheet(){
   sheet('<div class="navbar"><button class="bad" id="stop" style="width:50px;height:50px;padding:0;border-radius:50%;font-size:20px" aria-label="Stoppen">✕</button>'+
-    '<div class="eta"><b id="sEta">–</b><div class="sm mut"><span id="sMin">–</span> · <span id="sKm">–</span></div><div class="mut" id="chk" style="font-size:11px"></div></div><div style="width:50px"></div></div>');
+    '<div class="eta"><b id="sEta">–</b><div class="sm mut"><span id="sMin">–</span> · <span id="sKm">–</span></div><div id="pace" style="font-size:12px;color:var(--warn)"></div><div class="mut" id="chk" style="font-size:11px"></div></div><div style="width:50px"></div></div>');
   $('stop').onclick=()=>stopNav(false);
 }
 /* ---- meldingen ophalen en op de kaart zetten ---- */
@@ -549,7 +549,14 @@ function navUpdate(){
   const left=active.len-curLoc.off;
   if(left<40&&curLoc.d<60){stopNav(true);return;}
   if(curLoc.d>60){if(++offCount>=3&&!checking)recheck(true);}else offCount=0;
-  const rem=remaining(),v=pos.speed||0;
+  const v=pos.speed||0,nowT=Date.now();
+  /* aankomsttijd bijsturen op je echte tempo: hoeveel tijd kostte het laatste stuk vergeleken met wat voorspeld was?
+     (gemiddelde over de laatste ±5 minuten, toegepast op de eerstvolgende 7 minuten van de rit) */
+  if(paceRoute===active&&paceT){const dt=(nowT-paceT)/1000;
+    if(dt>0&&dt<15&&curLoc.d<60){const k=Math.exp(-dt/300);paceA=paceA*k+dt;paceP=paceP*k+Math.max(0,timeAt(active,curLoc.off)-timeAt(active,paceOff));}}
+  paceRoute=active;paceOff=curLoc.off;paceT=nowT;
+  const base=remaining(),ratio=paceP>25?Math.min(2,Math.max(.6,paceA/paceP)):1,adj=(ratio-1)*Math.min(base,420)*Math.min(1,paceP/240),rem=Math.max(0,base+adj);
+  if($('pace'))$('pace').textContent=Math.abs(adj)>=45?'Bijgesteld op je tempo: '+(adj>0?'+':'−')+Math.round(Math.abs(adj)/60)+' min':'';
   if($('sEta')){$('sEta').textContent=clock(Date.now()+rem*1000);$('sMin').textContent=fmtMin(rem);$('sKm').textContent=fmtKm(left);}
   const lim=active.limits.find(q=>curLoc.off>=q.a&&curLoc.off<=q.b);
   $('spdV').textContent=Math.round(v*3.6);$('spdV').style.color=lim&&v*3.6>lim.v+4?'var(--bad)':'';$('spdL').innerHTML=lim?'<span class="lim">'+lim.v+'</span>':'';
