@@ -187,7 +187,7 @@ a{color:var(--acc)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='7 dec 22:45';let newVer='';
+const VER='7 dec 23:05';let newVer='';
 const store={
   get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -435,6 +435,39 @@ function parseSimple(t){
   }
   return{dest,via,avoid:av,type};
 }
+/* landen als tussenpunt: per land een paar doorgaande steden; de app kiest de stad waarmee je het minst omrijdt */
+const LAND={
+  'nederland|netherlands|holland':['Nederland',[['Utrecht',52.09,5.12],['Amsterdam',52.37,4.9],['Eindhoven',51.44,5.48],['Arnhem',51.98,5.91],['Venlo',51.37,6.17]]],
+  'belgie|belgium':['België',[['Brussel',50.85,4.35],['Antwerpen',51.22,4.4],['Luik',50.63,5.57],['Gent',51.05,3.72]]],
+  'duitsland|germany':['Duitsland',[['Keulen',50.94,6.96],['Frankfurt',50.11,8.68],['München',48.14,11.58],['Neurenberg',49.45,11.08],['Berlijn',52.52,13.4],['Hamburg',53.55,9.99],['Stuttgart',48.78,9.18],['Dresden',51.05,13.74],['Hannover',52.37,9.73],['Passau',48.57,13.46]]],
+  'frankrijk|france':['Frankrijk',[['Parijs',48.86,2.35],['Lyon',45.76,4.84],['Lille',50.63,3.06],['Straatsburg',48.57,7.75],['Metz',49.12,6.18],['Marseille',43.3,5.37],['Bordeaux',44.84,-0.58],['Nice',43.7,7.27]]],
+  'luxemburg|luxembourg':['Luxemburg',[['Luxemburg',49.61,6.13]]],
+  'zwitserland|switzerland':['Zwitserland',[['Zürich',47.37,8.54],['Basel',47.56,7.59],['Bern',46.95,7.45],['Genève',46.2,6.14],['Lugano',46,8.95]]],
+  'oostenrijk|austria':['Oostenrijk',[['Wenen',48.21,16.37],['Salzburg',47.81,13.04],['Linz',48.31,14.29],['Graz',47.07,15.44],['Innsbruck',47.27,11.39],['Villach',46.61,13.85]]],
+  'italie|italy':['Italië',[['Verona',45.44,10.99],['Milaan',45.46,9.19],['Venetië',45.49,12.24],['Triëst',45.65,13.78],['Udine',46.06,13.24],['Bologna',44.49,11.34],['Turijn',45.07,7.69],['Rome',41.9,12.5],['Bari',41.12,16.87]]],
+  'spanje|spain':['Spanje',[['Barcelona',41.39,2.17],['Madrid',40.42,-3.7],['Zaragoza',41.65,-0.89],['Valencia',39.47,-0.38]]],
+  'portugal':['Portugal',[['Lissabon',38.72,-9.14],['Porto',41.15,-8.61]]],
+  'tsjechie|czechia|czech republic':['Tsjechië',[['Praag',50.08,14.44],['Brno',49.2,16.61],['Pilsen',49.75,13.38]]],
+  'slowakije|slovakia':['Slowakije',[['Bratislava',48.15,17.11],['Košice',48.72,21.26]]],
+  'polen|poland':['Polen',[['Wrocław',51.11,17.04],['Warschau',52.23,21.01],['Krakau',50.06,19.94],['Poznań',52.41,16.93],['Katowice',50.26,19.02]]],
+  'hongarije|hungary':['Hongarije',[['Boedapest',47.5,19.04],['Győr',47.69,17.63],['Szeged',46.25,20.15]]],
+  'slovenie|slovenia':['Slovenië',[['Ljubljana',46.06,14.51],['Maribor',46.55,15.65]]],
+  'kroatie|croatia':['Kroatië',[['Zagreb',45.81,15.98],['Rijeka',45.33,14.44],['Split',43.51,16.44],['Slavonski Brod',45.16,18.02]]],
+  'servie|serbia':['Servië',[['Belgrado',44.79,20.45],['Niš',43.32,21.9],['Novi Sad',45.27,19.83]]],
+  'bosnie|bosnia|bosnie en herzegovina':['Bosnië',[['Sarajevo',43.86,18.41],['Banja Luka',44.77,17.19]]],
+  'montenegro':['Montenegro',[['Podgorica',42.44,19.26]]],'albanie|albania':['Albanië',[['Tirana',41.33,19.82]]],'kosovo':['Kosovo',[['Pristina',42.66,21.17]]],
+  'noord-macedonie|macedonie|north macedonia':['Noord-Macedonië',[['Skopje',42,21.43]]],
+  'griekenland|greece':['Griekenland',[['Thessaloniki',40.64,22.94],['Athene',37.98,23.73],['Alexandroupoli',40.85,25.87],['Igoumenitsa',39.5,20.27]]],
+  'bulgarije|bulgaria':['Bulgarije',[['Sofia',42.7,23.32],['Plovdiv',42.14,24.75],['Boergas',42.5,27.47]]],
+  'roemenie|romania':['Roemenië',[['Boekarest',44.43,26.1],['Timișoara',45.75,21.23],['Arad',46.19,21.31],['Cluj',46.77,23.59]]],
+  'turkije|turkey|turkiye':['Turkije',[['Istanbul',41.01,28.98],['Edirne',41.68,26.56],['Ankara',39.93,32.86],['Izmir',38.42,27.14],['Bursa',40.19,29.06],['Antalya',36.9,30.7]]],
+  'denemarken|denmark':['Denemarken',[['Kopenhagen',55.68,12.57],['Kolding',55.49,9.47],['Aarhus',56.16,10.2]]]};
+const norm=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/^(heel|het land)\s+/,'').trim();
+function landOf(n){const k=norm(n);for(const a in LAND)if(a.split('|').includes(k))return LAND[a];return null;}
+/* land als tussenpunt: de stad met de kleinste omweg tussen 'from' en 'to'; land als eindbestemming: de eerste (belangrijkste) stad */
+function landPoint(n,from,to){const L=landOf(n);if(!L)return null;let best=L[1][0];
+  if(from&&to){let bd=1e18;L[1].forEach(c=>{const q={lat:c[1],lon:c[2]},d=dist(from,q)+dist(q,to);if(d<bd){bd=d;best=c;}});}
+  return{name:best[0]+' ('+L[0]+')',lat:best[1],lon:best[2],land:L[0]};}
 /* een genoemde plaats opzoeken: stadsnamen eerst als plaats zoeken (anders vindt hij een winkel of straat in de buurt met die naam) */
 async function geoPlace(n,near){
   const isAddr=/\d/.test(n)||/(straat|laan|weg|plein|kade|singel|dreef|hof|steeg|pad|gracht|dijk|station|luchthaven|airport|ziekenhuis)\b/i.test(n);
@@ -719,16 +752,20 @@ $('aiGo').onclick=async()=>{
   try{
     if(cfg.aiKey){try{q=await parseAI(t);}catch(e){toast(e.message+' – ik probeer het zonder AI');q=parseSimple(t);}}else q=parseSimple(t);
     if(!q.dest)throw new Error('Ik zie geen bestemming in je zin. Zeg bijvoorbeeld: naar Antwerpen via Breda');
-    const names=q.via.concat([q.dest]),pts=[],skipped=[];
-    for(const n of names){const k=n.trim().toLowerCase();let f=null;
+    const skipped=[],chosen=[];
+    const find=async(n,isDest,from,to)=>{const k=n.trim().toLowerCase();let f=null;
       if(/^(thuis|huis|naar huis)$/.test(k))f=favs.home;else if(/^(werk|het werk|mijn werk)$/.test(k))f=favs.work;
       if(!f&&/^(thuis|huis|werk)$/.test(k))throw new Error('Stel eerst '+(k==='werk'?'Werk':'Thuis')+' in via de knop op het beginscherm');
-      if(!f){f=await geoPlace(n,pos);if(!f)throw new Error('Ik kan "'+n+'" niet vinden');
-        if(f.kind==='Country'&&n!==names[names.length-1]){skipped.push(f.name);continue;}}      // een heel land is geen bruikbaar tussenpunt
-      pts.push({name:f.name,lat:f.lat,lon:f.lon});}
+      if(!f){const L=landPoint(n,isDest?null:from,isDest?null:to);if(L){if(!isDest)chosen.push(L.land+' via '+L.name.replace(/ \(.*$/,''));return L;}}
+      if(!f){f=await geoPlace(n,pos);if(!f)throw new Error('Ik kan "'+n+'" niet vinden');if(f.kind==='Country'&&!isDest){skipped.push(f.name);return null;}}
+      return{name:f.name,lat:f.lat,lon:f.lon};};
+    /* eerst de eindbestemming, dan elk tussenpunt: bij een land weet hij dan welke stad het minst omrijdt */
+    const end=await find(q.dest,true),pts=[];let prev=pos;
+    for(const n of q.via){const f=await find(n,false,prev,end);if(f){pts.push(f);prev=f;}}
+    pts.push(end);
     tripAvoid=q.avoid;tripType=q.type||'';plan=pts;addingStop=false;
     const AV={tollRoads:'zonder tolwegen',motorways:'zonder snelwegen',ferries:'zonder veerboten'};
-    aiNote='Begrepen: naar '+pts[pts.length-1].name+(pts.length>1?' via '+pts.slice(0,-1).map(x=>x.name).join(', '):'')+(q.avoid.length?' · '+q.avoid.map(x=>AV[x]).join(', '):'')+(tripType?' · '+({short:'kortste route',eco:'zuinigste route',thrilling:'mooie route'})[tripType]:'')+(skipped.length?' · '+skipped.join(', ')+' overgeslagen: noem een stad in dat land als tussenpunt':'');
+    aiNote='Begrepen: naar '+pts[pts.length-1].name+(pts.length>1?' via '+pts.slice(0,-1).map(x=>x.name).join(', '):'')+(q.avoid.length?' · '+q.avoid.map(x=>AV[x]).join(', '):'')+(tripType?' · '+({short:'kortste route',eco:'zuinigste route',thrilling:'mooie route'})[tripType]:'')+(chosen.length?' · stad in dat land gekozen door de app; noem zelf een stad als je een andere wilt':'')+(skipped.length?' · '+skipped.join(', ')+' overgeslagen: noem een stad in dat land als tussenpunt':'');
     $('ai').style.display='none';$('q').value=pts[pts.length-1].name;await compute();
   }catch(e){toast(e.message,6000);}
   finally{$('aiGo').textContent='Toon routes';}
