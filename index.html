@@ -54,6 +54,7 @@ input[type=text],input[type=password]{width:100%;font:inherit;color:var(--txt);b
 #alert.red{background:#4a1010;border-color:var(--bad)}
 .haz{width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid #ffb020;display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 2px 8px #0007}
 .haz.cam{border-color:#ff5d5d}
+.haz.own{border-width:3px;border-style:double;display:flex!important}
 #map.far .haz{display:none}
 .navbar{display:flex;align-items:center;gap:10px}
 .navbar .eta{flex:1;text-align:center}
@@ -171,6 +172,9 @@ a{color:var(--acc)}
   <div class="row" style="margin-top:10px"><button id="exp">Back-up maken</button><button id="imp">Back-up terugzetten</button></div>
   <input type="file" id="impFile" accept="application/json,.json" style="display:none">
   <button id="wipe" style="margin-top:8px;width:100%">Geleerde data wissen</button>
+  <h3>Mijn meldingen</h3>
+  <button id="repBtn" style="width:100%">Mijn meldingen bekijken of weghalen</button>
+  <button id="repWipe" style="width:100%;margin-top:8px">Al mijn meldingen wissen</button>
   <h3>Testen</h3>
   <label class="t">Simulatie (rit naspelen zonder te rijden) <input type="checkbox" id="sim"></label>
   <p class="sm mut">Met simulatie aan tik je op de kaart om je startpunt te kiezen. Tijdens een simulatie leert de app niets.</p>
@@ -190,7 +194,7 @@ a{color:var(--acc)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='8 dec 00:05';let newVer='';
+const VER='8 dec 00:45';let newVer='';
 const store={
   get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -389,7 +393,7 @@ function laneHint(sec){
 }
 function sayDist(d){return d>=1500?Math.round(d/1000)+' kilometer':d>=900?'1 kilometer':d>=250?Math.round(d/100)*100+' meter':Math.max(50,Math.round(d/50)*50)+' meter';}
 /* ---- meldingen onderweg: verkeersincidenten (TomTom) en flitsers (OpenStreetMap) ---- */
-const CAT={1:['Ongeluk','💥'],2:['Mist','🌫️'],3:['Gevaar op de weg','⚠️'],4:['Zware regen','🌧️'],5:['Gladheid','❄️'],6:['File','🚗'],7:['Rijstrook dicht','🚧'],8:['Weg afgesloten','⛔'],9:['Wegwerkzaamheden','🚧'],10:['Harde wind','💨'],11:['Wateroverlast','🌊'],14:['Pechgeval','🚙'],cam:['Flitser','📷'],sec:['Trajectcontrole','📸'],mob:['Mobiele flitser','🚓'],pol:['Politie','👮']};
+const CAT={1:['Ongeluk','💥'],2:['Mist','🌫️'],3:['Gevaar op de weg','⚠️'],4:['Zware regen','🌧️'],5:['Gladheid','❄️'],6:['File','🚗'],7:['Rijstrook dicht','🚧'],8:['Weg afgesloten','⛔'],9:['Wegwerkzaamheden','🚧'],10:['Harde wind','💨'],11:['Wateroverlast','🌊'],14:['Pechgeval','🚙'],cam:['Flitser','📷'],sec:['Trajectcontrole','📸'],flex:['Flexflitser','📹'],mob:['Mobiele flitser','🚓'],pol:['Politie','👮']};
 function bboxAhead(route,off,km){let s=90,w=180,n=-90,e=-180;const c=route.cum,p=route.pts,end=off+km*1000;
   for(let i=0;i<p.length;i++){if(c[i]<off-200)continue;if(c[i]>end)break;s=Math.min(s,p[i].lat);n=Math.max(n,p[i].lat);w=Math.min(w,p[i].lon);e=Math.max(e,p[i].lon);}
   if(s>n)return null;return{s:s-.004,w:w-.006,n:n+.004,e:e+.006};}
@@ -430,11 +434,11 @@ async function fetchCameras(bb){
 function secsOnRoute(route,secs){const out=[];(secs||[]).forEach(q=>{const a=locate(route,q.a),b=locate(route,q.b);if(a.d<45&&b.d<90&&b.off>a.off+200)out.push({id:q.id,a:a.off,b:b.off,max:q.max,lat:q.a.lat,lon:q.a.lon});});return out;}
 /* ---- eigen meldingen: blijven op dit toestel staan. 3 uur actief; een mobiele flitser of politie blijft daarna 90 dagen als 'stond hier eerder' ---- */
 let myRep=store.get('sluip.rep',[]);
-function ownReports(){const now=Date.now();myRep=myRep.filter(r=>now-r.t<(r.cat==='mob'||r.cat==='pol'?7776e6:108e5));
-  return myRep.map(r=>({id:'m'+r.t,cat:r.cat,lat:r.lat,lon:r.lon,brg:r.brg,txt:'',old:now-r.t>108e5}));}
+function ownReports(){const now=Date.now();myRep=myRep.filter(r=>r.cat==='flex'||now-r.t<(r.cat==='mob'||r.cat==='pol'?7776e6:108e5));      // flexflitser verloopt nooit: alleen met de hand weg te halen
+  return myRep.map(r=>({id:'m'+r.t,cat:r.cat,lat:r.lat,lon:r.lon,brg:r.brg,txt:'',own:true,old:r.cat!=='flex'&&now-r.t>108e5}));}
 function addReport(cat,p){myRep.push({cat,lat:+p.lat.toFixed(5),lon:+p.lon.toFixed(5),brg:p.heading!=null?Math.round(p.heading):null,t:Date.now()});myRep=myRep.slice(-300);store.set('sluip.rep',myRep);}
 /* alleen meldingen die op de route liggen (en in jouw rijrichting), met de afstand langs de route */
-function onRoute(route,items){const out=[];items.forEach(it=>{const l=locate(route,it);if(l.d>(it.cat==='cam'?30:it.cat==='mob'||it.cat==='pol'?60:40))return;
+function onRoute(route,items){const out=[];items.forEach(it=>{const l=locate(route,it);if(l.d>(it.cat==='cam'?30:it.own?60:40))return;
   if(it.brg!=null){const rb=bearing(route.pts[l.i],route.pts[l.i+1]||route.pts[l.i]),df=Math.abs(((it.brg-rb+540)%360)-180);if(df>70)return;}
   out.push(Object.assign({},it,{off:l.off}));});return out.sort((a,b)=>a.off-b.off);}
 /* staat de zon onder? voor de automatische dag/nachtkaart */
@@ -832,14 +836,17 @@ function showMini(){
     else if(dy<-35&&optCollapsed)setTimeout(()=>{if(sheetMode==='options'){optCollapsed=false;showOptions();fitRoute(options[sel],340);}},60);},{passive:true});
 })();
 function idle(){
+  let dp=store.get('sluip.dep',null);if(dp&&(!dp.plan||!dp.plan.length||dp.t<Date.now()-3600000))dp=null;
   const sp=store.get('sluip.plan',null),ok=sp&&sp.plan&&sp.plan.length&&Date.now()-sp.t<2592e5,n=ok?sp.plan.length:0;   // onderbroken rit, tot 3 dagen terug
   sheet('<b>Sluip</b><div class="mut sm">Zoek een bestemming. Tijdens het rijden leert de app hoe druk elke straat op elk tijdstip is'+(stats.km>1?' – tot nu toe '+Math.round(stats.km)+' km geleerd.':'.')+' <span id="verTxt">Versie '+VER+'</span></div><div id="upd"></div>'+
     '<div class="row" style="margin-top:10px">'+[['home','🏠','Thuis'],['work','💼','Werk']].map(q=>'<button data-fav="'+q[0]+'">'+q[1]+' '+q[2]+(favs[q[0]]?'':' <span class="mut sm">instellen</span>')+'</button>').join('')+'</div>'+
     (ok?'<div class="row" style="margin-top:10px"><button class="pri" id="resume">Verder naar '+esc(sp.plan[n-1].name)+(n>1?' ('+(n-1)+' tussenstop'+(n>2?'s':'')+')':'')+'</button><button id="forget" style="flex:0">✕</button></div>':'')+
+    (dp?'<div class="row" style="margin-top:10px"><button id="depOpen">⏰ Gepland: '+dayClock(dp.t)+' naar '+esc(dp.plan[dp.plan.length-1].name)+'</button><button id="depDel" style="flex:0">✕</button></div>':'')+
     (recents.length?'<div style="margin-top:8px">'+recents.map((q,i)=>'<div class="rec" data-rec="'+i+'">🕘 '+esc(q.name)+'</div>').join('')+'</div>':''));
   document.querySelectorAll('[data-fav]').forEach(e=>e.onclick=()=>{const f=favs[e.dataset.fav];if(f)chooseDest(f);else toast('Zoek het adres en tik daarna onder de routes op ☆ '+(e.dataset.fav==='home'?'Thuis':'Werk'),5000);});
   document.querySelectorAll('[data-rec]').forEach(e=>e.onclick=()=>chooseDest(recents[+e.dataset.rec]));
   showUpd();
+  if(dp){$('depOpen').onclick=()=>{if(!pos){toast('Wacht op gps-signaal…');return;}plan=dp.plan;$('q').value=plan[plan.length-1].name;compute();};$('depDel').onclick=()=>{store.set('sluip.dep',null);idle();};}
   if(ok){$('resume').onclick=()=>{if(!pos){toast(cfg.sim?'Tik eerst op de kaart om je startpunt te kiezen':'Wacht op gps-signaal…');return;}plan=sp.plan;$('q').value=plan[plan.length-1].name;compute();};
     $('forget').onclick=()=>{store.set('sluip.plan',null);idle();};}
 }
@@ -865,23 +872,47 @@ function showOptions(){
   [['svHome','home','Thuis'],['svWork','work','Werk']].forEach(q=>$(q[0]).onclick=()=>{favs[q[1]]={name:fin.name,lat:fin.lat,lon:fin.lon};store.set('sluip.favs',favs);toast(fin.name+' opgeslagen als '+q[2]);});
   document.querySelectorAll('.opt').forEach(e=>e.onclick=()=>{sel=+e.dataset.i;draw();showOptions();});
   document.querySelectorAll('[data-rm]').forEach(e=>e.onclick=()=>{plan.splice(+e.dataset.rm,1);compute();});
-  $('go').onclick=startNav;$('fc').onclick=forecast;$('cancel').onclick=()=>{store.set('sluip.plan',null);clearAll();};
+  $('go').onclick=startNav;$('fc').onclick=()=>forecast();$('cancel').onclick=()=>{store.set('sluip.plan',null);clearAll();};
   $('addStop').onclick=()=>{addingStop=true;$('q').value='';$('q').placeholder='Zoek een tussenstop…';$('q').focus();toast('Zoek de tussenstop in het zoekveld bovenin');};
 }
 function clearAll(){tripAvoid=[];tripType='';aiNote='';dest=null;plan=[];rest=null;addingStop=false;options=[];active=null;pending=null;$('q').value='';$('q').placeholder='Waar wil je heen?';draw();idle();}
 
 /* ---- vertrektijd voorspellen ---- */
-async function forecast(){
-  sheet('<div class="mut">Reistijd voorspellen voor de komende 2 uur…</div>');
+/* vertrektijd kiezen tot 24 uur vooruit: reistijd voor dat moment en de kwartieren eromheen, plus een herinnering */
+const dtLocal=t=>{const d=new Date(t-new Date(t).getTimezoneOffset()*60000);return d.toISOString().slice(0,16);};
+const dayClock=t=>{const d=new Date(t),n=new Date();return(d.toDateString()===n.toDateString()?'':'morgen ')+clock(t);};
+async function forecast(at){
+  const now=Date.now(),fin=plan[plan.length-1]||dest;let offs,base;
+  if(at){base=Math.min(Math.max(at,now),now+864e5);offs=[-30,-15,0,15,30];}else{base=now;offs=[0,15,30,45,60,90,120];}
+  const head='<div class="sm mut" style="margin-bottom:6px">Wanneer vertrekken naar '+esc(dest.name)+'?</div>'+
+    '<div class="row" style="margin-bottom:10px"><input type="datetime-local" id="depAt" style="flex:2;font:inherit;color:var(--txt);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px" min="'+dtLocal(now)+'" max="'+dtLocal(now+864e5)+'" value="'+dtLocal(at?base:now+3600000)+'"><button id="depGo">Bereken</button></div>';
+  sheet(head+'<div class="mut">Reistijd voorspellen…</div>');
   const rows=[];
-  try{for(const m of[0,15,30,45,60,90,120]){const t=Date.now()+m*60000;const r=(await fetchRoutes(pos,dest,{alts:0,departAt:m?t:undefined}))[0];if(r)rows.push({m,t,pred:r.pred,known:r.known});}}
+  try{for(const m of offs){const t=base+m*60000;if(t<now-60000||t>now+864e5+60000)continue;const r=(await fetchRoutes(pos,dest,{alts:0,departAt:t>now+60000?t:undefined}))[0];if(r)rows.push({m,t:Math.max(t,now),pred:r.pred});}}
   catch(e){toast(e.message);}
   if(!rows.length){showOptions();return;}
   const best=Math.min(...rows.map(r=>r.pred));
-  sheet('<div class="sm mut" style="margin-bottom:8px">Wanneer vertrekken naar '+esc(dest.name)+'?</div>'+rows.map(r=>'<div class="fc'+(r.pred===best?' best':'')+'"><span>'+(r.m?'Vertrek '+clock(r.t):'Nu vertrekken')+'</span><b>'+fmtMin(r.pred)+'</b><span class="mut">aankomst '+clock(r.t+r.pred*1000)+'</span></div>').join('')+
-    '<div class="sm mut" style="margin:6px 0 10px">Op basis van TomTom-verkeerspatronen plus je eigen geleerde ritten.</div><button id="back" style="width:100%">Terug</button>');
+  sheet(head+rows.map((r,i)=>'<div class="fc'+(r.pred===best?' best':'')+'" data-fc="'+i+'"><span>'+(r.t<=now+60000?'Nu vertrekken':'Vertrek '+dayClock(r.t))+(at&&r.m===0?' ◀':'')+'</span><b>'+fmtMin(r.pred)+'</b><span class="mut">aankomst '+clock(r.t+r.pred*1000)+'</span></div>').join('')+
+    '<div class="sm mut" style="margin:6px 0 10px">Tik op een tijd voor een herinnering op je telefoon. Verwachting op basis van TomTom-verkeerspatronen plus je eigen geleerde ritten'+(plan.length>1?', tot de eerste tussenstop':'')+'.</div><button id="back" style="width:100%">Terug</button>');
   $('back').onclick=showOptions;
+  document.querySelectorAll('[data-fc]').forEach(e=>e.onclick=()=>{const r=rows[+e.dataset.fc];if(r.t<=now+120000){toast('Dat is nu – tik op Terug en dan op Start');return;}remind(r.t,r.pred,fin);});
 }
+document.addEventListener('click',e=>{if(e.target&&e.target.id==='depGo'){const v=$('depAt').value;if(v)forecast(new Date(v).getTime());}});
+/* herinnering 10 minuten voor vertrek. In de echte iPhone-app: een melding van de app zelf. In de webversie: een agenda-afspraak met alarm */
+function remind(t,pred,fin){
+  const title='Vertrekken naar '+fin.name,body='Vertrek '+clock(t)+' · ongeveer '+fmtMin(pred)+' rijden · aankomst rond '+clock(t+pred*1000);
+  store.set('sluip.dep',{t,pred,plan});
+  const LN=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.LocalNotifications;
+  if(LN){LN.requestPermissions().then(()=>LN.schedule({notifications:[{id:Math.floor(t/1000)%2000000000,title,body,schedule:{at:new Date(t-600000)}},{id:Math.floor(t/1000)%2000000000+1,title:'Nu vertrekken naar '+fin.name,body,schedule:{at:new Date(t)}}]}))
+      .then(()=>toast('Herinnering staat: melding om '+clock(t-600000)+' en om '+clock(t),5000)).catch(()=>toast('Melding instellen lukte niet'));idle2();return;}
+  const z=d=>new Date(d).toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Sluip//NL','BEGIN:VEVENT','UID:'+t+'@sluip','DTSTAMP:'+z(Date.now()),'DTSTART:'+z(t),'DTEND:'+z(t+pred*1000),'SUMMARY:'+title,'DESCRIPTION:'+body,
+    'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+title,'TRIGGER:-PT10M','END:VALARM','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+title,'TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));a.download='vertrek-sluip.ics';document.body.appendChild(a);a.click();a.remove();
+    toast('Voeg de afspraak toe aan je agenda: je krijgt dan een melding 10 minuten voor vertrek en op het moment zelf',8000);}catch(e){toast('Agenda-afspraak maken lukte niet');}
+  idle2();
+}
+function idle2(){}
 
 /* ---- pijlen ---- */
 const ANG={STRAIGHT:0,SLIGHT_RIGHT:40,RIGHT:90,SHARP_RIGHT:135,RIGHT_U_TURN:180,SLIGHT_LEFT:-40,LEFT:-90,SHARP_LEFT:-135,LEFT_U_TURN:-180};
@@ -929,7 +960,7 @@ function mapAlerts(){
   if(!navigating||!active)return;
   secsOn=secsOnRoute(active,rawCam.secs);
   alerts=onRoute(active,rawInc.concat(rawCam,ownReports())).concat(secsOn.map(q=>({id:q.id,cat:'sec',lat:q.lat,lon:q.lon,off:q.a,max:q.max}))).sort((a,b)=>a.off-b.off);
-  alerts.slice(0,80).forEach(a=>hazM.push(new maplibregl.Marker({element:mkEl('<div class="haz'+(/cam|sec|mob|pol/.test(a.cat)?' cam':'')+'">'+CAT[a.cat][1]+'</div>')}).setLngLat([a.lon,a.lat]).addTo(map)));
+  alerts.filter(a=>!a.own).slice(0,80).forEach(a=>hazM.push(new maplibregl.Marker({element:mkEl('<div class="haz'+(/cam|sec|mob|pol|flex/.test(a.cat)?' cam':'')+'">'+CAT[a.cat][1]+'</div>')}).setLngLat([a.lon,a.lat]).addTo(map)));
 }
 async function refreshAlerts(force){
   if(!navigating||!active)return;
@@ -940,10 +971,19 @@ async function refreshAlerts(force){
   if(jobs.length){await Promise.all(jobs);mapAlerts();}
 }
 function setActive(r){active=r;simOff=0;offCount=0;pending=null;iconKey='';laneKey=null;$('banner').style.display='none';draw();mapAlerts();}
+/* eigen meldingen: altijd zichtbaar op de kaart; tik erop om er één weg te halen */
+let ownMs=[];
+function drawOwn(){ownMs.forEach(m=>m.remove());ownMs=[];
+  ownReports().forEach(r=>{const el=mkEl('<div class="haz cam own">'+CAT[r.cat][1]+'</div>');el.onclick=e=>{e.stopPropagation();manageReports();};
+    ownMs.push(new maplibregl.Marker({element:el}).setLngLat([r.lon,r.lat]).addTo(map));});}
+function manageReports(){
+  const list=myRep.slice().sort((a,b)=>b.t-a.t).map(r=>({t:r.t,html:CAT[r.cat][1]+' '+CAT[r.cat][0]+'<small>gemeld op '+new Date(r.t).toLocaleDateString('nl-NL',{day:'numeric',month:'short'})+' om '+clock(r.t)+(r.cat==='flex'?' · blijft staan tot je hem weghaalt':'')+' · tik om weg te halen</small>'}));
+  pick('Mijn meldingen',list,it=>{myRep=myRep.filter(r=>r.t!==it.t);store.set('sluip.rep',myRep);toast('Melding weggehaald');drawOwn();mapAlerts();if(myRep.length)manageReports();});
+}
 /* ---- zelf melden: legt de melding vast op je huidige positie en rijrichting ---- */
 $('rep').onclick=()=>{if(!pos)return;const here={lat:pos.lat,lon:pos.lon,heading:pos.heading};
-  pick('Wat wil je melden?',[{k:'mob',html:'🚓 Mobiele flitser'},{k:'pol',html:'👮 Politie'},{k:1,html:'💥 Ongeluk'},{k:3,html:'⚠️ Gevaar of voorwerp op de weg'},{k:9,html:'🚧 Wegwerkzaamheden'},{k:'wis',html:'🗑 Al mijn meldingen wissen ('+myRep.length+')'}],
-    it=>{if(it.k==='wis'){myRep=[];store.set('sluip.rep',myRep);toast('Je meldingen zijn gewist');}else{addReport(it.k,here);say('Gemeld.');toast(CAT[it.k][0]+' gemeld op deze plek');}mapAlerts();});};
+  pick('Wat wil je melden?',[{k:'flex',html:'📹 Flexflitser <small style="display:inline;color:var(--mut)">(blijft staan)</small>'},{k:'mob',html:'🚓 Mobiele flitser'},{k:'pol',html:'👮 Politie'},{k:1,html:'💥 Ongeluk'},{k:3,html:'⚠️ Gevaar of voorwerp op de weg'},{k:9,html:'🚧 Wegwerkzaamheden'},{k:'wis',html:'🗂 Mijn meldingen bekijken of weghalen ('+myRep.length+')'}],
+    it=>{if(it.k==='wis'){manageReports();return;}addReport(it.k,here);say('Gemeld.');toast(CAT[it.k][0]+' gemeld op deze plek'+(it.k==='flex'?' – blijft staan tot je hem weghaalt':''));drawOwn();mapAlerts();});};
 /* ---- keuzelijst, tanken/laden, aankomsttijd delen ---- */
 function pick(title,items,onSel){
   const el=$('pick');el.innerHTML='<div class="row" style="margin-bottom:6px"><b>'+esc(title)+'</b><button id="pickX" style="flex:0">✕</button></div>'+
@@ -1101,6 +1141,11 @@ function openSettings(){
   $('modal').style.display='block';
 }
 $('gear').onclick=openSettings;
+$('repBtn').onclick=()=>{$('modal').style.display='none';manageReports();};
+let repArmed=0;
+$('repWipe').onclick=()=>{const b=$('repWipe');
+  if(Date.now()-repArmed<4000){myRep=[];store.set('sluip.rep',myRep);drawOwn();mapAlerts();b.textContent='Al mijn meldingen wissen';toast('Al je meldingen zijn gewist, ook de flexflitsers');}
+  else{repArmed=Date.now();b.textContent='Tik nogmaals om alle '+myRep.length+' meldingen te wissen';setTimeout(()=>{b.textContent='Al mijn meldingen wissen';},4000);}};
 $('th').oninput=()=>$('thV').textContent=$('th').value;
 $('close').onclick=()=>{cfg.key=$('key').value.trim();cfg.aiKey=$('aiKey').value.trim();cfg.hereKey=$('hereKey').value.trim();cfg.googleKey=$('googleKey').value.trim();cfg.mapStyle=$('mapStyle').value;cfg.threshold=+$('th').value;checks.forEach(k=>cfg[k]=$(k).checked);store.set('sluip.cfg',cfg);applyStyle();setTiles();muteIcon();gpsChip();$('modal').style.display='none';};
 $('exp').onclick=()=>{saveLearn();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({learn,trips,stats})],{type:'application/json'}));a.download='sluip-backup.json';a.click();};
@@ -1110,7 +1155,7 @@ let wipeArmed=0;
 $('wipe').onclick=()=>{if(Date.now()-wipeArmed<4000){learn={};trips=[];stats={km:0};dirty=true;saveLearn();store.set('sluip.trips',trips);$('wipe').textContent='Geleerde data wissen';openSettings();toast('Gewist');}else{wipeArmed=Date.now();$('wipe').textContent='Tik nogmaals om alles te wissen';setTimeout(()=>$('wipe').textContent='Geleerde data wissen',4000);}};
 
 $('gps').onclick=()=>{if(cfg.sim){cfg.sim=false;store.set('sluip.cfg',cfg);toast('Simulatie uit');}gpsErr=0;startGps();};
-setTiles();idle();set3d();startGps();
+setTiles();idle();set3d();startGps();drawOwn();
 /* staat er een nieuwere versie online dan deze? Dan een knop tonen om die te laden (de iPhone houdt oude versies soms lang vast) */
 function showUpd(){const u=$('upd');if(u&&newVer){u.innerHTML='<button class="pri" style="width:100%;margin-top:8px">Nieuwe versie beschikbaar ('+esc(newVer)+') – tik om te laden</button>';u.firstChild.onclick=()=>location.replace(location.pathname+'?v='+Date.now());}}
 fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/const VER='([^']+)'/);if(m&&m[1]!==VER){newVer=m[1];showUpd();}}).catch(()=>{});if(!cfg.key)openSettings();
