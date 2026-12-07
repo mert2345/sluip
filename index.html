@@ -175,6 +175,7 @@ a{color:var(--acc)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
+const VER='7 dec 21:30';let newVer='';
 const store={
   get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -462,7 +463,7 @@ function tuneStyle(){
     if(l.type==='symbol'&&sl==='transportation_name'&&la['text-size']!=null){const sh=/shield/.test(id);
       Lp(id,'text-size',scaleV(la['text-size'],sh?1.4:dark?1.9:1.65));
       if(!sh){P(id,'text-color',dark?'#f1f4f9':'#18212e');P(id,'text-halo-color',dark?'#0a0e15':'#ffffff');P(id,'text-halo-width',2.5);}}
-    if(l.type==='symbol'&&sl==='place'&&la['text-size']!=null){Lp(id,'text-size',scaleV(la['text-size'],dark?1.3:1.1));
+    if(l.type==='symbol'&&sl==='place'&&la['text-size']!=null){Lp(id,'text-size',scaleV(la['text-size'],/country/.test(id)?.75:/state/.test(id)?.6:dark?1.2:1.1));
       if(dark){P(id,'text-color','#d5dbe6');P(id,'text-halo-color','#0a0e15');P(id,'text-halo-width',1.5);}}
     if(l.type==='line'&&sl==='transportation'&&!/rail|path|pier/.test(id)&&pa['line-width']!=null)P(id,'line-width',scaleV(pa['line-width'],1.5));
   });
@@ -471,13 +472,13 @@ function tuneStyle(){
     P('highway_major_casing','line-color','#0c1118');P('highway_major_inner','line-color','#93a6cc');P('highway_major_subtle','line-color','#93a6cc');
     P('highway_motorway_casing','line-color','#0c1118');P('highway_motorway_inner','line-color','#e0a245');P('highway_motorway_subtle','line-color','#e0a245');
   }
-  /* landsgrenzen: dikke gekleurde lijn met een zachte gloed eromheen, en opvallende landnamen */
-  const bc=dark?'#ff6fae':'#c2185b',bw=k=>['interpolate',['linear'],['zoom'],3,1.5*k,6,3*k,10,5*k,16,8*k];
+  /* landsgrenzen: dikke effen lijn zonder gloed (wit op de donkere kaart, bijna zwart op de lichte) */
+  const bc=dark?'#ffffff':'#23272e',bw=k=>['interpolate',['linear'],['zoom'],1,1.6*k,4,2.4*k,7,3.4*k,11,5*k,16,8*k];
   map.getStyle().layers.forEach(l=>{const id=l.id;
     if(l.type==='line'&&l['source-layer']==='boundary'&&/boundary_2|boundary_country/.test(id)){
-      if(!map.getLayer('borderGlow'))try{map.addLayer({id:'borderGlow',type:'line',source:l.source,'source-layer':'boundary',filter:['all',['==',['get','admin_level'],2],['!=',['get','maritime'],1]],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':bc,'line-opacity':.22,'line-width':bw(3.2)}},id);}catch(e){}
-      P(id,'line-color',bc);P(id,'line-width',bw(1));P(id,'line-opacity',1);P(id,'line-blur',0);}
-    if(l.type==='symbol'&&/country/.test(id)&&(l.layout||{})['text-size']!=null){P(id,'text-color',dark?'#ffd0e4':'#7a0f3a');P(id,'text-halo-color',dark?'#0a0e15':'#ffffff');P(id,'text-halo-width',2);}});
+      P(id,'line-color',bc);P(id,'line-width',bw(1));P(id,'line-opacity',1);P(id,'line-blur',0);try{map.setLayerZoomRange(id,0,24);}catch(e){}}
+    if(l.type==='line'&&l['source-layer']==='boundary'&&/state|boundary_3/.test(id)){P(id,'line-opacity',.35);}
+    if(l.type==='symbol'&&/country/.test(id)&&(l.layout||{})['text-size']!=null){P(id,'text-color',dark?'#ffffff':'#18212e');P(id,'text-halo-color',dark?'#0a0e15':'#ffffff');P(id,'text-halo-width',2);}});
   if(!has3d&&!map.getLayer('b3d')&&map.getSource('openmaptiles'))
     map.addLayer({id:'b3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:14,layout:{visibility:cfg.view3d?'visible':'none'},
       paint:{'fill-extrusion-color':dark?'#2c3649':'#d9d3cb','fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.4}},firstSym||undefined);
@@ -624,12 +625,13 @@ function showMini(){
 })();
 function idle(){
   const sp=store.get('sluip.plan',null),ok=sp&&sp.plan&&sp.plan.length&&Date.now()-sp.t<2592e5,n=ok?sp.plan.length:0;   // onderbroken rit, tot 3 dagen terug
-  sheet('<b>Sluip</b><div class="mut sm">Zoek een bestemming. Tijdens het rijden leert de app hoe druk elke straat op elk tijdstip is'+(stats.km>1?' – tot nu toe '+Math.round(stats.km)+' km geleerd.':'.')+'</div>'+
+  sheet('<b>Sluip</b><div class="mut sm">Zoek een bestemming. Tijdens het rijden leert de app hoe druk elke straat op elk tijdstip is'+(stats.km>1?' – tot nu toe '+Math.round(stats.km)+' km geleerd.':'.')+' <span id="verTxt">Versie '+VER+'</span></div><div id="upd"></div>'+
     '<div class="row" style="margin-top:10px">'+[['home','🏠','Thuis'],['work','💼','Werk']].map(q=>'<button data-fav="'+q[0]+'">'+q[1]+' '+q[2]+(favs[q[0]]?'':' <span class="mut sm">instellen</span>')+'</button>').join('')+'</div>'+
     (ok?'<div class="row" style="margin-top:10px"><button class="pri" id="resume">Verder naar '+esc(sp.plan[n-1].name)+(n>1?' ('+(n-1)+' tussenstop'+(n>2?'s':'')+')':'')+'</button><button id="forget" style="flex:0">✕</button></div>':'')+
     (recents.length?'<div style="margin-top:8px">'+recents.map((q,i)=>'<div class="rec" data-rec="'+i+'">🕘 '+esc(q.name)+'</div>').join('')+'</div>':''));
   document.querySelectorAll('[data-fav]').forEach(e=>e.onclick=()=>{const f=favs[e.dataset.fav];if(f)chooseDest(f);else toast('Zoek het adres en tik daarna onder de routes op ☆ '+(e.dataset.fav==='home'?'Thuis':'Werk'),5000);});
   document.querySelectorAll('[data-rec]').forEach(e=>e.onclick=()=>chooseDest(recents[+e.dataset.rec]));
+  showUpd();
   if(ok){$('resume').onclick=()=>{if(!pos){toast(cfg.sim?'Tik eerst op de kaart om je startpunt te kiezen':'Wacht op gps-signaal…');return;}plan=sp.plan;$('q').value=plan[plan.length-1].name;compute();};
     $('forget').onclick=()=>{store.set('sluip.plan',null);idle();};}
 }
@@ -886,7 +888,10 @@ let wipeArmed=0;
 $('wipe').onclick=()=>{if(Date.now()-wipeArmed<4000){learn={};trips=[];stats={km:0};dirty=true;saveLearn();store.set('sluip.trips',trips);$('wipe').textContent='Geleerde data wissen';openSettings();toast('Gewist');}else{wipeArmed=Date.now();$('wipe').textContent='Tik nogmaals om alles te wissen';setTimeout(()=>$('wipe').textContent='Geleerde data wissen',4000);}};
 
 $('gps').onclick=()=>{if(cfg.sim){cfg.sim=false;store.set('sluip.cfg',cfg);toast('Simulatie uit');}gpsErr=0;startGps();};
-setTiles();idle();set3d();startGps();if(!cfg.key)openSettings();
+setTiles();idle();set3d();startGps();
+/* staat er een nieuwere versie online dan deze? Dan een knop tonen om die te laden (de iPhone houdt oude versies soms lang vast) */
+function showUpd(){const u=$('upd');if(u&&newVer){u.innerHTML='<button class="pri" style="width:100%;margin-top:8px">Nieuwe versie beschikbaar ('+esc(newVer)+') – tik om te laden</button>';u.firstChild.onclick=()=>location.replace(location.pathname+'?v='+Date.now());}}
+fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/const VER='([^']+)'/);if(m&&m[1]!==VER){newVer=m[1];showUpd();}}).catch(()=>{});if(!cfg.key)openSettings();
 </script>
 </body>
 </html>
