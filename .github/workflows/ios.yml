@@ -60,7 +60,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild ${{ steps.proj.outputs.arg }} -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -40
-      - name: Archiveren en ondertekenen
+      - name: Archiveren
         if: env.ASC_KEY_P8 != ''
         run: |
           set -o pipefail
@@ -78,9 +78,10 @@ jobs:
           openssl pkey -in ~/keys/AuthKey_$ASC_KEY_ID.p8 -noout && echo "Sleutel is leesbaar" || { echo "::error::De inhoud van secret ASC_KEY_P8 is geen geldige .p8-sleutel"; exit 1; }
           xcodebuild ${{ steps.proj.outputs.arg }} -scheme App -configuration Release -destination 'generic/platform=iOS' \
             -archivePath build/Sluip.xcarchive archive \
-            -allowProvisioningUpdates -authenticationKeyPath ~/keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION=${{ github.run_number }} MARKETING_VERSION=1.0.${{ github.run_number }} | tail -40
-      - name: Uploaden naar TestFlight
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} MARKETING_VERSION=1.0.${{ github.run_number }} | tail -40
+          # Ondertekenen gebeurt pas bij het exporteren, met een distributiecertificaat van Apple: daarvoor is geen geregistreerd toestel nodig
+      - name: Ondertekenen en uploaden naar TestFlight
         if: env.ASC_KEY_P8 != ''
         run: |
           set -o pipefail
