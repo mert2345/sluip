@@ -194,7 +194,12 @@ a{color:var(--acc)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='8 dec 00:45';let newVer='';
+const VER='8 dec 01:10';let newVer='';
+/* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
+const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
+const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
+function notify(title,body){if(!CAP||typeof document==='undefined'||!document.hidden)return;        // alleen als de app niet in beeld is
+  nat('LocalNotifications','schedule',{notifications:[{id:Math.floor(Date.now()/1000)%2000000000,title,body}]}).catch(()=>{});}
 const store={
   get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -565,7 +570,9 @@ const fmtKm=m=>m<950?Math.round(m/10)*10+' m':(m/1000).toFixed(m<10000?1:0).repl
 const clock=t=>new Date(t).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
 let toastT;function toast(t,ms=3500){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>e.style.display='none',ms);}
 let saidTxt='',saidT=0;
-function say(t){if(!cfg.voice||!('speechSynthesis'in window))return;if(t===saidTxt&&Date.now()-saidT<90000)return;saidTxt=t;saidT=Date.now();try{const u=new SpeechSynthesisUtterance(t);u.lang='nl-NL';speechSynthesis.speak(u);}catch(e){}}
+function say(t){if(!cfg.voice)return;if(t===saidTxt&&Date.now()-saidT<90000)return;
+  if(CAP){saidTxt=t;saidT=Date.now();nat('TextToSpeech','speak',{text:t,lang:'nl-NL',rate:1,pitch:1,volume:1,category:'playback'}).catch(()=>{});return;}     // app: spraak van het toestel, werkt ook op de achtergrond
+  if(!('speechSynthesis'in window))return;saidTxt=t;saidT=Date.now();try{const u=new SpeechSynthesisUtterance(t);u.lang='nl-NL';speechSynthesis.speak(u);}catch(e){}}
 
 let aiNote='';
 let favs=store.get('sluip.favs',{}),recents=store.get('sluip.recent',[]),startTimes=null,lastEtaT=0;
@@ -715,6 +722,12 @@ function gpsChip(){
   c.textContent=t;c.style.display=t&&!navigating?'block':'none';
 }
 function startGps(){
+  if(CAP){     // app: gps blijft doorlopen als het scherm uit is of een andere app in beeld staat
+    try{CAP.nativeCallback('BackgroundGeolocation','addWatcher',{backgroundTitle:'Sluip navigeert',backgroundMessage:'Je route wordt bijgehouden',requestPermissions:true,stale:false,distanceFilter:0},
+      (loc,err)=>{if(err||!loc){if(err)gpsErr=err.code==='NOT_AUTHORIZED'?1:2;gpsChip();return;}gpsErr=0;
+        onFix({lat:loc.latitude,lon:loc.longitude,speed:loc.speed>0?loc.speed:0,heading:loc.bearing!=null&&loc.bearing>=0?loc.bearing:null,acc:loc.accuracy,t:Date.now()});gpsChip();});
+      nat('LocalNotifications','requestPermissions').catch(()=>{});gpsChip();return;}catch(e){}
+  }
   if(!('geolocation'in navigator))return gpsChip();
   if(gpsWatch!=null)navigator.geolocation.clearWatch(gpsWatch);
   gpsWatch=navigator.geolocation.watchPosition(
@@ -902,17 +915,15 @@ document.addEventListener('click',e=>{if(e.target&&e.target.id==='depGo'){const 
 function remind(t,pred,fin){
   const title='Vertrekken naar '+fin.name,body='Vertrek '+clock(t)+' · ongeveer '+fmtMin(pred)+' rijden · aankomst rond '+clock(t+pred*1000);
   store.set('sluip.dep',{t,pred,plan});
-  const LN=window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.LocalNotifications;
-  if(LN){LN.requestPermissions().then(()=>LN.schedule({notifications:[{id:Math.floor(t/1000)%2000000000,title,body,schedule:{at:new Date(t-600000)}},{id:Math.floor(t/1000)%2000000000+1,title:'Nu vertrekken naar '+fin.name,body,schedule:{at:new Date(t)}}]}))
-      .then(()=>toast('Herinnering staat: melding om '+clock(t-600000)+' en om '+clock(t),5000)).catch(()=>toast('Melding instellen lukte niet'));idle2();return;}
+  if(CAP){const id=Math.floor(t/1000)%2000000000;
+    nat('LocalNotifications','requestPermissions').then(()=>nat('LocalNotifications','schedule',{notifications:[{id,title,body,schedule:{at:new Date(t-600000).toISOString()}},{id:id+1,title:'Nu vertrekken naar '+fin.name,body,schedule:{at:new Date(t).toISOString()}}]}))
+      .then(()=>toast('Herinnering staat: melding om '+clock(t-600000)+' en om '+clock(t),5000)).catch(()=>toast('Melding instellen lukte niet'));return;}
   const z=d=>new Date(d).toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
   const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Sluip//NL','BEGIN:VEVENT','UID:'+t+'@sluip','DTSTAMP:'+z(Date.now()),'DTSTART:'+z(t),'DTEND:'+z(t+pred*1000),'SUMMARY:'+title,'DESCRIPTION:'+body,
     'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+title,'TRIGGER:-PT10M','END:VALARM','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+title,'TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
   try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));a.download='vertrek-sluip.ics';document.body.appendChild(a);a.click();a.remove();
     toast('Voeg de afspraak toe aan je agenda: je krijgt dan een melding 10 minuten voor vertrek en op het moment zelf',8000);}catch(e){toast('Agenda-afspraak maken lukte niet');}
-  idle2();
 }
-function idle2(){}
 
 /* ---- pijlen ---- */
 const ANG={STRAIGHT:0,SLIGHT_RIGHT:40,RIGHT:90,SHARP_RIGHT:135,RIGHT_U_TURN:180,SLIGHT_LEFT:-40,LEFT:-90,SHARP_LEFT:-135,LEFT_U_TURN:-180};
@@ -944,6 +955,7 @@ async function startNav(){
   say('Route gestart. '+fmtMin(active.pred).replace(' u ',' uur ')+' rijden.');
   $('top').style.display='none';$('navTop').style.display='block';muteIcon();['mute','speedo','rep'].forEach(k=>$(k).style.display='block');secState={};
   rawInc=[];rawCam=[];alertSaid={};incT=camT=0;curLoc=null;refreshAlerts(true);gpsChip();$('res').style.display='none';
+  if(CAP)nat('KeepAwake','keepAwake').catch(()=>{});
   try{if('wakeLock'in navigator)wake=await navigator.wakeLock.request('screen');}catch(e){}
   draw();navSheet();navUpdate();
 }
@@ -1082,6 +1094,7 @@ function navUpdate(){
     say(plan.length>1?txt.replace('bestemming','tussenstop'):txt);}
 }
 function stopNav(arrived){
+  if(CAP)nat('KeepAwake','allowSleep').catch(()=>{});
   navigating=false;if(wake){try{wake.release();}catch(e){}wake=null;}
   $('banner').style.display='none';$('recenter').style.display='none';$('navTop').style.display='none';$('top').style.display='flex';['mute','speedo','street','alert','rep'].forEach(k=>$(k).style.display='none');map.easeTo({bearing:0,pitch:cfg.view3d?55:0,duration:600});
   if(arrived){const actual=(Date.now()-startT)/1000;
@@ -1107,7 +1120,7 @@ async function recheck(force){
     if(cur){const p=pending;setActive(cur);pending=p;}
     if(saving>=cfg.threshold*60){
       if(cfg.auto){setActive(best);say('Snellere route gevonden. '+Math.round(saving/60)+' minuten sneller.');toast('Gewisseld: '+Math.round(saving/60)+' min sneller');}
-      else{pending=best;pendingT=Date.now();$('bannerTxt').textContent='Snellere route: '+Math.round(saving/60)+' min sneller (aankomst '+clock(Date.now()+best.pred*1000)+')';$('banner').style.display='block';say('Er is een snellere route. '+Math.round(saving/60)+' minuten sneller.');draw();}
+      else{pending=best;pendingT=Date.now();$('bannerTxt').textContent='Snellere route: '+Math.round(saving/60)+' min sneller (aankomst '+clock(Date.now()+best.pred*1000)+')';$('banner').style.display='block';say('Er is een snellere route. '+Math.round(saving/60)+' minuten sneller.');notify('Snellere route: '+Math.round(saving/60)+' min sneller','Open Sluip om te wisselen · aankomst '+clock(Date.now()+best.pred*1000));draw();}
     }else if(pending){pending=null;$('banner').style.display='none';draw();}
     navUpdate();
   }catch(e){toast(e.message);}

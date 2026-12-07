@@ -1,0 +1,13 @@
+{
+  "appId": "nl.mertakay.sluip",
+  "appName": "Sluip",
+  "webDir": "www",
+  "server": {
+    "url": "https://mert2345.github.io/sluip/",
+    "allowNavigation": ["mert2345.github.io"]
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0e131d"
+  }
+}

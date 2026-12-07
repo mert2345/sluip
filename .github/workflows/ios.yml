@@ -1,0 +1,88 @@
+name: iPhone-app bouwen
+
+# Bouwt het iPhone-omhulsel van Sluip.
+# - Zonder Apple-sleutels: alleen een controlebouw voor de simulator (bewijst dat het project klopt).
+# - Met Apple-sleutels (repository secrets): archiveren, ondertekenen en uploaden naar TestFlight.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ios-app/**', '.github/workflows/ios.yml']
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios-app
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Omgeving tonen
+        run: |
+          sw_vers
+          xcodebuild -version
+          node -v
+      - name: Afhankelijkheden installeren
+        run: npm install --no-audit --no-fund
+      - name: iOS-project aanmaken
+        run: |
+          npx cap add ios
+          npx cap sync ios
+          ls ios/App
+      - name: Rechten en achtergrondmodi instellen
+        run: |
+          PLIST=ios/App/App/Info.plist
+          PB=/usr/libexec/PlistBuddy
+          $PB -c "Add :NSLocationWhenInUseUsageDescription string 'Sluip gebruikt je locatie om je route te tonen en te navigeren.'" $PLIST || true
+          $PB -c "Add :NSLocationAlwaysAndWhenInUseUsageDescription string 'Sluip gebruikt je locatie op de achtergrond om te blijven navigeren als het scherm uit staat.'" $PLIST || true
+          $PB -c "Add :NSSpeechRecognitionUsageDescription string 'Sluip gebruikt spraakherkenning om je route in te spreken.'" $PLIST || true
+          $PB -c "Add :NSMicrophoneUsageDescription string 'Sluip gebruikt de microfoon om je route in te spreken.'" $PLIST || true
+          $PB -c "Add :ITSAppUsesNonExemptEncryption bool false" $PLIST || true
+          $PB -c "Add :UIBackgroundModes array" $PLIST || true
+          $PB -c "Add :UIBackgroundModes:0 string location" $PLIST || true
+          $PB -c "Add :UIBackgroundModes:1 string audio" $PLIST || true
+          $PB -c "Print" $PLIST | head -60
+      - name: Projectsoort bepalen
+        id: proj
+        run: |
+          if [ -d ios/App/App.xcworkspace ]; then echo "arg=-workspace ios/App/App.xcworkspace" >> $GITHUB_OUTPUT; else echo "arg=-project ios/App/App.xcodeproj" >> $GITHUB_OUTPUT; fi
+      - name: Controlebouw voor de simulator
+        if: env.ASC_KEY_P8 == ''
+        run: |
+          xcodebuild ${{ steps.proj.outputs.arg }} -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -40
+      - name: Archiveren en ondertekenen
+        if: env.ASC_KEY_P8 != ''
+        run: |
+          mkdir -p ~/keys && printf '%s' "$ASC_KEY_P8" > ~/keys/AuthKey_$ASC_KEY_ID.p8
+          xcodebuild ${{ steps.proj.outputs.arg }} -scheme App -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath build/Sluip.xcarchive archive \
+            -allowProvisioningUpdates -authenticationKeyPath ~/keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION=${{ github.run_number }} MARKETING_VERSION=1.0.${{ github.run_number }} | tail -40
+      - name: Uploaden naar TestFlight
+        if: env.ASC_KEY_P8 != ''
+        run: |
+          cat > ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath build/Sluip.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath build/export \
+            -allowProvisioningUpdates -authenticationKeyPath ~/keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -40
+      - name: Sleutel opruimen
+        if: always()
+        run: rm -rf ~/keys
