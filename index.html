@@ -401,9 +401,9 @@ async function fetchRoutes(from,to,o={}){
   if(cfg.avMotor)p.append('avoid','motorways');if(cfg.avToll)p.append('avoid','tollRoads');if(cfg.avFerry)p.append('avoid','ferries');if(cfg.avUnpaved)p.append('avoid','unpavedRoads');
   const via=(o.via||[]).map(q=>q.lat+','+q.lon+':').join('');if(via)p.set('maxAlternatives','0');   // met tussenpunten geeft TomTom geen alternatieven
   /* extra gegevens (rijstroken, limieten, tol, landen) zijn optioneel: weigert TomTom een soort, dan zonder die soort opnieuw vragen */
-  const url='https://api.tomtom.com/routing/1/calculateRoute/'+from.lat+','+from.lon+':'+via+to.lat+','+to.lon+'/json?',start=secIdx;let j;
-  for(;;){const q=new URLSearchParams(p);SECSETS[secIdx].forEach(x=>q.append('sectionType',x));
-    try{j=await api(url+q);break;}catch(e){if(e.status===400&&secIdx<SECSETS.length-1){secIdx++;continue;}secIdx=start;throw e;}}
+  const url='https://api.tomtom.com/routing/1/calculateRoute/'+from.lat+','+from.lon+':'+via+to.lat+','+to.lon+'/json?';let j,idx=secIdx;      // eigen teller per aanvraag: meerdere aanvragen lopen tegelijk
+  for(;;){const q=new URLSearchParams(p);SECSETS[idx].forEach(x=>q.append('sectionType',x));
+    try{j=await api(url+q);if(idx>secIdx)secIdx=idx;break;}catch(e){if(e.status===400&&idx<SECSETS.length-1){idx++;continue;}throw e;}}
   return rescore((j.routes||[]).map(r=>parseRoute(r,o.departAt||Date.now())));
 }
 async function searchPlaces(q,near){
