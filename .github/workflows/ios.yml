@@ -58,11 +58,24 @@ jobs:
       - name: Controlebouw voor de simulator
         if: env.ASC_KEY_P8 == ''
         run: |
+          set -o pipefail
           xcodebuild ${{ steps.proj.outputs.arg }} -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -40
       - name: Archiveren en ondertekenen
         if: env.ASC_KEY_P8 != ''
         run: |
-          mkdir -p ~/keys && printf '%s' "$ASC_KEY_P8" > ~/keys/AuthKey_$ASC_KEY_ID.p8
+          set -o pipefail
+          mkdir -p ~/keys
+          # Sleutel opnieuw netjes opbouwen: plakken in een webformulier kan regeleinden of spaties verminken
+          python3 - <<'PY'
+          import os,re,textwrap
+          k=os.environ['ASC_KEY_P8']
+          b=re.sub(r'\s+','',re.sub(r'-----[A-Z ]+-----','',k))
+          ok=re.fullmatch(r'[A-Za-z0-9+/=]+',b) is not None
+          print('Sleutel: %d tekens in de kern, geldige tekens: %s, kop aanwezig: %s'%(len(b),ok,'BEGIN PRIVATE KEY' in k))
+          path=os.path.expanduser('~/keys/AuthKey_%s.p8'%os.environ['ASC_KEY_ID'])
+          open(path,'w').write('-----BEGIN PRIVATE KEY-----\n'+'\n'.join(textwrap.wrap(b,64))+'\n-----END PRIVATE KEY-----\n')
+          PY
+          openssl pkey -in ~/keys/AuthKey_$ASC_KEY_ID.p8 -noout && echo "Sleutel is leesbaar" || { echo "::error::De inhoud van secret ASC_KEY_P8 is geen geldige .p8-sleutel"; exit 1; }
           xcodebuild ${{ steps.proj.outputs.arg }} -scheme App -configuration Release -destination 'generic/platform=iOS' \
             -archivePath build/Sluip.xcarchive archive \
             -allowProvisioningUpdates -authenticationKeyPath ~/keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
@@ -70,6 +83,7 @@ jobs:
       - name: Uploaden naar TestFlight
         if: env.ASC_KEY_P8 != ''
         run: |
+          set -o pipefail
           cat > ExportOptions.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
