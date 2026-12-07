@@ -57,6 +57,7 @@ input[type=text],input[type=password]{width:100%;font:inherit;color:var(--txt);b
 .navbar .eta{flex:1;text-align:center}
 .navbar .eta b{font-size:30px;line-height:1.1}
 select{font:inherit;color:var(--txt);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.altTag{background:#c7a4ff;color:#1d1140;font-weight:800;font-size:13px;padding:4px 9px;border-radius:12px;border:2px solid #1d1140;box-shadow:0 2px 8px #0008;white-space:nowrap;cursor:pointer}
 .pin{width:20px;height:20px;border-radius:50%;background:#ff5d5d;border:3px solid #fff}
 .pin.stp{background:#ffb020;color:#201400;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-width:2px}
 .stop{display:flex;justify-content:space-between;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:5px 5px 5px 12px;margin-bottom:5px;font-size:14px}
@@ -439,7 +440,7 @@ let curStyle=wantStyle();
 function applyStyle(){const w=wantStyle();if(w!==curStyle){curStyle=w;mapReady=false;map.setStyle(STYLES[w]);}}
 const map=new maplibregl.Map({container:'map',style:STYLES[curStyle],center:[4.31,52.07],zoom:12,maxPitch:65,attributionControl:false});
 map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-left');
-let mapReady=false,me=null,camBrg=0;
+let mapReady=false,me=null,camBrg=0,altMs=[];
 const fc=f=>({type:'FeatureCollection',features:f});
 const line=(r,props)=>({type:'Feature',properties:props||{},geometry:{type:'LineString',coordinates:r.pts.map(p=>[p.lon,p.lat])}});
 /* ---- kaart duidelijker maken: bredere wegen, grotere straatnamen, meer contrast, geen winkel-icoontjes, 3D-gebouwen ---- */
@@ -485,8 +486,8 @@ map.on('style.load',()=>{            // ook na wisselen tussen dag- en nachtkaar
   if(!map.getSource('route')){
     ['rest','alts','pending','route'].forEach(id=>map.addSource(id,{type:'geojson',data:fc([])}));
     const lay=(id,src,col,w,o)=>map.addLayer({id,type:'line',source:src,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':col,'line-width':w,'line-opacity':o}});
-    lay('rest','rest','#3b6cff',5,.4);lay('alts','alts','#7d8799',6,.85);const zw=k=>['interpolate',['linear'],['zoom'],9,4*k,14,8*k,18,15*k];
-    lay('pending','pending','#ff9d00',zw(1),.95);lay('routeCase','route','#ffffff',zw(1.45),1);lay('route','route','#2f5dff',zw(1),1);
+    const zw=k=>['interpolate',['linear'],['zoom'],9,4*k,14,8*k,18,15*k];
+    lay('rest','rest','#3b6cff',5,.4);lay('altsCase','alts','#1d1140',zw(1.25),.95);lay('alts','alts','#c7a4ff',zw(.85),1);lay('pending','pending','#ff9d00',zw(1),.95);lay('routeCase','route','#ffffff',zw(1.45),1);lay('route','route','#2f5dff',zw(1),1);
   }
   mapReady=true;setTiles();draw();
   setTimeout(()=>document.querySelectorAll('.maplibregl-compact-show').forEach(e=>e.classList.remove('maplibregl-compact-show')),4000);   // bronvermelding inklappen tot een i-knopje
@@ -510,6 +511,13 @@ function draw(){
   map.getSource('alts').setData(fc(nav?[]:options.map((r,i)=>line(r,{i})).filter((f,i)=>i!==sel)));
   map.getSource('pending').setData(fc(nav&&pending?[line(pending)]:[]));
   map.getSource('route').setData(fc(main?[line(main)]:[]));
+  /* kaartje met het tijdsverschil op elke andere route, op een plek waar die van de gekozen route afwijkt */
+  altMs.forEach(m=>m.remove());altMs=[];
+  if(!nav&&main)options.forEach((r,i)=>{if(i===sel)return;let q=null;
+    for(const f of[.5,.35,.65,.2,.8]){const c=pointAt(r,r.len*f);if(locate(main,c).d>70){q=c;break;}}
+    if(!q)return;const df=r.pred-main.pred,el=mkEl('<div class="altTag">'+(Math.abs(df)<30?'even snel':(df>0?'+':'−')+fmtMin(Math.abs(df)))+'</div>');
+    el.onclick=e=>{e.stopPropagation();sel=i;draw();showOptions();};
+    altMs.push(new maplibregl.Marker({element:el}).setLngLat([q.lon,q.lat]).addTo(map));});
   map.getSource('rest').setData(fc(rest&&plan.length>1?[line(rest)]:[]));
   destMs.forEach(m=>m.remove());destMs=[];
   (plan.length?plan:dest?[dest]:[]).forEach((q,i,a)=>destMs.push(new maplibregl.Marker({element:mkEl(i===a.length-1?'<div class="pin"></div>':'<div class="pin stp">'+(i+1)+'</div>')}).setLngLat([q.lon,q.lat]).addTo(map)));
@@ -596,7 +604,7 @@ function fitRoute(r,bottom){const b=new maplibregl.LngLatBounds();r.pts.forEach(
 function showMini(){
   const r=options[sel];
   sheet('<div class="grab" id="grab"></div><div class="row"><div style="flex:2"><b style="font-size:22px">'+fmtMin(r.pred)+'</b> <span class="mut sm">'+fmtKm(r.len)+' · aankomst '+clock(Date.now()+r.pred*1000)+'</span>'+
-    '<div class="sm mut">'+(options.length>1?'Tik op een grijze route om te wisselen · ':'')+'veeg omhoog voor alle opties</div></div><button class="pri" id="go">Start</button></div>');
+    '<div class="sm mut">'+(options.length>1?'Tik op een paarse route om te wisselen · ':'')+'veeg omhoog voor alle opties</div></div><button class="pri" id="go">Start</button></div>');
   sheetMode='options';$('go').onclick=startNav;$('grab').onclick=()=>{optCollapsed=false;showOptions();fitRoute(options[sel],340);};
   fitRoute(r,170);
 }
