@@ -175,7 +175,7 @@ a{color:var(--acc)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='7 dec 21:30';let newVer='';
+const VER='7 dec 21:40';let newVer='';
 const store={
   get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -458,6 +458,10 @@ function tuneStyle(){
     if(l.type==='symbol'&&!firstSym)firstSym=id;
     if(l.type==='fill-extrusion'){has3d=true;Lp(id,'visibility',cfg.view3d?'visible':'none');}
     if(sl==='poi'||sl==='housenumber')Lp(id,'visibility','none');
+    /* zee, meren en rivieren lichtblauw */
+    if(sl==='water'&&l.type==='fill'){P(id,'fill-color',dark?'#5aa7d8':'#9ed2f4');P(id,'fill-opacity',1);try{map.setPaintProperty(id,'fill-pattern',undefined);}catch(e){}}
+    if(sl==='waterway'&&l.type==='line')P(id,'line-color',dark?'#5aa7d8':'#8cc6ee');
+    if((sl==='water_name'||sl==='waterway')&&l.type==='symbol'){P(id,'text-color','#0b3a5c');P(id,'text-halo-color','#cfe9fb');P(id,'text-halo-width',1.2);}
     if(l.type==='fill-extrusion')P(id,'fill-extrusion-opacity',.4);                 // gebouwen mogen de weg niet afdekken
     if(!dark&&l.type==='line'&&sl==='transportation'&&/casing/.test(id)&&!/rail|path|pier/.test(id))P(id,'line-color','#8f887e');
     if(l.type==='symbol'&&sl==='transportation_name'&&la['text-size']!=null){const sh=/shield/.test(id);
@@ -472,11 +476,13 @@ function tuneStyle(){
     P('highway_major_casing','line-color','#0c1118');P('highway_major_inner','line-color','#93a6cc');P('highway_major_subtle','line-color','#93a6cc');
     P('highway_motorway_casing','line-color','#0c1118');P('highway_motorway_inner','line-color','#e0a245');P('highway_motorway_subtle','line-color','#e0a245');
   }
+  /* op de donkere kaart dekt de parklaag het IJsselmeer en de Waddenzee af (natuurgebieden): die laag uitzetten */
+  if(dark)Lp('landuse_park','visibility','none');
   /* landsgrenzen: dikke effen lijn zonder gloed (wit op de donkere kaart, bijna zwart op de lichte) */
   const bc=dark?'#ffffff':'#23272e',bw=k=>['interpolate',['linear'],['zoom'],1,1.6*k,4,2.4*k,7,3.4*k,11,5*k,16,8*k];
   map.getStyle().layers.forEach(l=>{const id=l.id;
     if(l.type==='line'&&l['source-layer']==='boundary'&&/boundary_2|boundary_country/.test(id)){
-      P(id,'line-color',bc);P(id,'line-width',bw(1));P(id,'line-opacity',1);P(id,'line-blur',0);try{map.setLayerZoomRange(id,0,24);}catch(e){}}
+      P(id,'line-color',bc);P(id,'line-width',bw(1));P(id,'line-opacity',1);P(id,'line-blur',0);try{map.setLayerZoomRange(id,0,24);if(l.filter)map.setFilter(id,['all',l.filter,['!=',['get','maritime'],1]]);}catch(e){}}     // geen grenslijnen door de zee
     if(l.type==='line'&&l['source-layer']==='boundary'&&/state|boundary_3/.test(id)){P(id,'line-opacity',.35);}
     if(l.type==='symbol'&&/country/.test(id)&&(l.layout||{})['text-size']!=null){P(id,'text-color',dark?'#ffffff':'#18212e');P(id,'text-halo-color',dark?'#0a0e15':'#ffffff');P(id,'text-halo-width',2);}});
   if(!has3d&&!map.getLayer('b3d')&&map.getSource('openmaptiles'))
