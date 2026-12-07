@@ -187,7 +187,7 @@ a{color:var(--acc)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='7 dec 22:25';let newVer='';
+const VER='7 dec 22:45';let newVer='';
 const store={
   get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -410,31 +410,52 @@ function overlap(a,b){let n=0,hit=0;const step=Math.max(1,Math.floor(a.pts.lengt
 
 async function api(url){const r=await fetch(url);if(!r.ok)throw Object.assign(new Error(r.status===403?'API-sleutel geweigerd – controleer hem bij Instellingen':r.status===429?'Daglimiet van TomTom bereikt':'TomTom gaf fout '+r.status+(r.status>=500?' (storing aan hun kant – probeer het zo nog eens)':'')),{status:r.status});return r.json();}
 /* ---- route vertellen: zin -> bestemming, tussenpunten en wat te vermijden ---- */
-let tripAvoid=[];        // geldt alleen voor de rit die je net verteld hebt
+let tripAvoid=[],tripType='';        // gelden alleen voor de rit die je net verteld hebt
 function parseSimple(t){
   const x=' '+t.toLowerCase().replace(/\s+/g,' ').trim()+' ',av=[];
-  if(/(zonder|geen|vermijd|niet over)[^,.]*\btol/.test(x))av.push('tollRoads');
-  if(/(zonder|geen|vermijd|niet over)[^,.]*\bsnelweg|binnendoor/.test(x))av.push('motorways');
+  if(/(zonder|geen|vermijd|niet over|niet via)[^,.]*\btol/.test(x))av.push('tollRoads');
+  if(/(zonder|geen|vermijd|niet over|niet via)[^,.]*\b(snelweg|autoweg)|binnendoor/.test(x))av.push('motorways');
   if(/(zonder|geen|vermijd)[^,.]*\b(veer|pont|boot)/.test(x))av.push('ferries');
-  let core=t.replace(/[,.]?\s*(maar\s+|en\s+)?(zonder|geen|vermijd|niet over)\s+[^,.]*/gi,' ').replace(/\bbinnendoor\b/gi,' ').replace(/[.!?]+\s*$/,'').replace(/\s+/g,' ').trim();
-  core=core.replace(/^(ik wil( graag)?|ik moet|breng me|rijd|ga|navigeer|route|graag)\s+/i,'');
-  const m=core.match(/\bnaar\s+(.+?)(?=\s+(?:via|langs)\s+|$)/i),v=core.match(/\b(?:via|langs)\s+(.+?)(?=\s+naar\s+|$)/i);
-  let dest=m?m[1].trim():core.replace(/\b(?:via|langs)\s+.+$/i,'').trim();
-  const via=v?v[1].split(/\s*,\s*|\s+en dan\s+|\s+en daarna\s+|\s+daarna\s+|\s+en\s+/i).map(q=>q.trim()).filter(Boolean):[];
-  return{dest,via,avoid:av};
+  const type=/\bkortste\b/.test(x)?'short':/\b(zuinig|zuinigste|eco)\b/.test(x)?'eco':/\b(mooi|mooie|mooiste|toeristisch|toeristische|bochtig)\b/.test(x)?'thrilling':'';
+  let core=t.replace(/[,.]?\s*(maar\s+|en\s+)?(zonder|geen|vermijd|niet over|niet via)\s+[^,.]*/gi,' ')
+    .replace(/\b(binnendoor|de snelste route|de kortste route|de zuinigste route|een mooie route|de mooiste route|een toeristische route|snelste|kortste|zuinigste|alsjeblieft|aub|graag|even)\b/gi,' ')
+    .replace(/[.!?]+\s*$/,'').replace(/\s+/g,' ').trim();
+  core=core.replace(/^(ik wil|ik moet|ik ga|we gaan|we willen|kun je me|kan je me|breng me|breng ons|rijd|rij|ga|navigeer|route|plan een route|plan)\s+/i,'').replace(/^(rijden|gaan|brengen)\s+/i,'');
+  core=core.replace(/^van(af)?\s+.+?\s+(?=naar\s)/i,'');                     // vertrekpunt is altijd je huidige positie
+  const clean=q=>q.replace(/^(eerst\s+)?(naar|richting|tot|door|over)\s+/i,'').replace(/^(de|het)\s+(stad|plaats|gemeente)\s+/i,'').replace(/\s+(rijden|gaan|brengen|navigeren|toe|heen)$/i,'').trim();
+  /* "eerst naar A, dan naar B en daarna naar C": alles behalve het laatste is tussenpunt */
+  const seq=core.split(/\s*,?\s+(?:en\s+)?(?:dan|daarna|vervolgens|en dan|en daarna)\s+/i).filter(Boolean);
+  let dest='',via=[];
+  const splitList=q=>q.split(/\s*,\s*|\s+en\s+/i).map(clean).filter(Boolean);
+  if(seq.length>1&&!/\b(via|langs)\b/i.test(core)){via=seq.slice(0,-1).map(clean);dest=clean(seq[seq.length-1]);}
+  else{
+    const m=core.match(/\b(?:naar|richting)\s+(.+?)(?=\s+(?:via|langs|door|over)\s+|$)/i),v=core.match(/\b(?:via|langs|door|over)\s+(.+?)(?=\s+(?:naar|richting)\s+|$)/i);
+    dest=m?clean(m[1]):clean(core.replace(/\b(?:via|langs|door|over)\s+.+$/i,''));
+    via=v?v[1].split(/\s*,\s*|\s+en dan\s+|\s+en daarna\s+|\s+daarna\s+|\s+en\s+/i).map(clean).filter(Boolean):[];
+  }
+  return{dest,via,avoid:av,type};
+}
+/* een genoemde plaats opzoeken: stadsnamen eerst als plaats zoeken (anders vindt hij een winkel of straat in de buurt met die naam) */
+async function geoPlace(n,near){
+  const isAddr=/\d/.test(n)||/(straat|laan|weg|plein|kade|singel|dreef|hof|steeg|pad|gracht|dijk|station|luchthaven|airport|ziekenhuis)\b/i.test(n);
+  const one=async extra=>{const p=new URLSearchParams(Object.assign({key:cfg.key,limit:'3',language:'nl-NL',typeahead:'false'},extra));
+    const j=await api('https://api.tomtom.com/search/2/search/'+encodeURIComponent(n)+'.json?'+p);
+    return(j.results||[]).map(r=>({name:(r.poi&&r.poi.name)||r.address.freeformAddress,lat:r.position.lat,lon:r.position.lon,kind:r.entityType||r.type||'',country:r.address.country||''}));};
+  if(!isAddr){try{const g=await one({idxSet:'Geo'});if(g.length)return g[0];}catch(e){}}
+  const r=await one(near?{lat:near.lat,lon:near.lon}:{});return r[0]||null;
 }
 async function parseAI(t){
   const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':cfg.aiKey,'anthropic-version':'2023-06-01','content-type':'application/json','anthropic-dangerous-direct-browser-access':'true'},
     body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:400,
-      system:'Je zet een zin over een autorit om naar JSON voor een navigatie-app. Antwoord met alleen JSON, zonder uitleg: {"dest":"eindbestemming als zoekterm (plaats of adres, met land als dat helpt)","via":["tussenpunten in rijvolgorde"],"avoid":[]}. In avoid mogen alleen "tollRoads", "motorways" en "ferries" staan. Gebruik "THUIS" of "WERK" als de gebruiker zijn huis of werk bedoelt. Noemt de gebruiker een land of streek als tussenpunt, kies dan een logische grote stad daar die op de route ligt. Laat via en avoid leeg als ze niet genoemd zijn.',
+      system:'Je zet een zin over een autorit om naar JSON voor een navigatie-app. Antwoord met alleen JSON, zonder uitleg: {"dest":"eindbestemming als zoekterm (plaats of adres, met land als dat helpt)","via":["tussenpunten in rijvolgorde"],"avoid":[]}. In avoid mogen alleen "tollRoads", "motorways" en "ferries" staan. Schrijf plaatsen als "Stad, Land". Gebruik "THUIS" of "WERK" als de gebruiker zijn huis of werk bedoelt. Noemt de gebruiker een land of streek als tussenpunt, kies dan een logische grote stad daar die op de route ligt. Wil de gebruiker een land of stad juist NIET doorkruisen, kies dan tussenpunten die eromheen leiden. Het vertrekpunt is de huidige positie en hoort nergens in. Voeg "type" toe: "short" bij kortste, "eco" bij zuinigste, "thrilling" bij mooie of toeristische route, anders "". Laat via en avoid leeg als ze niet genoemd zijn. De gebruiker is nu ongeveer hier: '+(typeof pos!=='undefined'&&pos?pos.lat.toFixed(2)+','+pos.lon.toFixed(2):'Nederland')+'.',
       messages:[{role:'user',content:t}]})});
   if(!r.ok)throw new Error('Claude gaf fout '+r.status);
   const j=await r.json(),txt=(j.content||[]).map(c=>c.text||'').join(''),m=txt.match(/\{[\s\S]*\}/);if(!m)throw new Error('Claude gaf geen bruikbaar antwoord');
-  const o=JSON.parse(m[0]);return{dest:String(o.dest||''),via:(o.via||[]).map(String).filter(Boolean),avoid:(o.avoid||[]).filter(x=>['tollRoads','motorways','ferries'].includes(x))};
+  const o=JSON.parse(m[0]);return{dest:String(o.dest||''),via:(o.via||[]).map(String).filter(Boolean),avoid:(o.avoid||[]).filter(x=>['tollRoads','motorways','ferries'].includes(x)),type:['short','eco','thrilling'].includes(o.type)?o.type:''};
 }
 const SECSETS=[['lanes','speedLimit','toll','tollVignette','country'],['speedLimit','toll','tollVignette','country'],['speedLimit'],[]];let secIdx=0;
 async function fetchRoutes(from,to,o={}){
-  const p=new URLSearchParams({key:cfg.key,traffic:'true',routeType:o.type||'fastest',travelMode:'car',maxAlternatives:String(o.alts??5),instructionsType:'text',language:'nl-NL',computeTravelTimeFor:'all'});
+  const p=new URLSearchParams({key:cfg.key,traffic:'true',routeType:o.type||tripType||'fastest',travelMode:'car',maxAlternatives:String(o.alts??5),instructionsType:'text',language:'nl-NL',computeTravelTimeFor:'all'});
   if(o.departAt)p.set('departAt',new Date(o.departAt).toISOString().slice(0,19)+'Z');
   if(from.heading!=null&&from.speed>3&&!o.departAt)p.set('vehicleHeading',String(Math.round(from.heading)%360));
   if(cfg.avMotor)p.append('avoid','motorways');if(cfg.avToll)p.append('avoid','tollRoads');if(cfg.avFerry)p.append('avoid','ferries');if(cfg.avUnpaved)p.append('avoid','unpavedRoads');
@@ -641,7 +662,7 @@ $('q').addEventListener('input',()=>{clearTimeout(qT);const v=$('q').value.trim(
 
 async function chooseDest(d){
   if(!pos){toast(cfg.sim?'Tik eerst op de kaart om je startpunt te kiezen':'Wacht op gps-signaal…');return;}
-  if(addingStop&&plan.length)plan.splice(plan.length-1,0,d);else{plan=[d];tripAvoid=[];aiNote='';}     // tussenstop komt vóór de eindbestemming
+  if(addingStop&&plan.length)plan.splice(plan.length-1,0,d);else{plan=[d];tripAvoid=[];tripType='';aiNote='';}     // tussenstop komt vóór de eindbestemming
   addingStop=false;$('q').placeholder='Waar wil je heen?';$('q').value=plan[plan.length-1].name;
   await compute();
 }
@@ -698,15 +719,16 @@ $('aiGo').onclick=async()=>{
   try{
     if(cfg.aiKey){try{q=await parseAI(t);}catch(e){toast(e.message+' – ik probeer het zonder AI');q=parseSimple(t);}}else q=parseSimple(t);
     if(!q.dest)throw new Error('Ik zie geen bestemming in je zin. Zeg bijvoorbeeld: naar Antwerpen via Breda');
-    const names=q.via.concat([q.dest]),pts=[];
+    const names=q.via.concat([q.dest]),pts=[],skipped=[];
     for(const n of names){const k=n.trim().toLowerCase();let f=null;
       if(/^(thuis|huis|naar huis)$/.test(k))f=favs.home;else if(/^(werk|het werk|mijn werk)$/.test(k))f=favs.work;
       if(!f&&/^(thuis|huis|werk)$/.test(k))throw new Error('Stel eerst '+(k==='werk'?'Werk':'Thuis')+' in via de knop op het beginscherm');
-      if(!f){const r=await searchPlaces(n,pos);if(!r.length)throw new Error('Ik kan "'+n+'" niet vinden');f=r[0];}
+      if(!f){f=await geoPlace(n,pos);if(!f)throw new Error('Ik kan "'+n+'" niet vinden');
+        if(f.kind==='Country'&&n!==names[names.length-1]){skipped.push(f.name);continue;}}      // een heel land is geen bruikbaar tussenpunt
       pts.push({name:f.name,lat:f.lat,lon:f.lon});}
-    tripAvoid=q.avoid;plan=pts;addingStop=false;
+    tripAvoid=q.avoid;tripType=q.type||'';plan=pts;addingStop=false;
     const AV={tollRoads:'zonder tolwegen',motorways:'zonder snelwegen',ferries:'zonder veerboten'};
-    aiNote='Begrepen: naar '+pts[pts.length-1].name+(pts.length>1?' via '+pts.slice(0,-1).map(x=>x.name).join(', '):'')+(q.avoid.length?' · '+q.avoid.map(x=>AV[x]).join(', '):'');
+    aiNote='Begrepen: naar '+pts[pts.length-1].name+(pts.length>1?' via '+pts.slice(0,-1).map(x=>x.name).join(', '):'')+(q.avoid.length?' · '+q.avoid.map(x=>AV[x]).join(', '):'')+(tripType?' · '+({short:'kortste route',eco:'zuinigste route',thrilling:'mooie route'})[tripType]:'')+(skipped.length?' · '+skipped.join(', ')+' overgeslagen: noem een stad in dat land als tussenpunt':'');
     $('ai').style.display='none';$('q').value=pts[pts.length-1].name;await compute();
   }catch(e){toast(e.message,6000);}
   finally{$('aiGo').textContent='Toon routes';}
@@ -771,7 +793,7 @@ function showOptions(){
   $('go').onclick=startNav;$('fc').onclick=forecast;$('cancel').onclick=()=>{store.set('sluip.plan',null);clearAll();};
   $('addStop').onclick=()=>{addingStop=true;$('q').value='';$('q').placeholder='Zoek een tussenstop…';$('q').focus();toast('Zoek de tussenstop in het zoekveld bovenin');};
 }
-function clearAll(){tripAvoid=[];aiNote='';dest=null;plan=[];rest=null;addingStop=false;options=[];active=null;pending=null;$('q').value='';$('q').placeholder='Waar wil je heen?';draw();idle();}
+function clearAll(){tripAvoid=[];tripType='';aiNote='';dest=null;plan=[];rest=null;addingStop=false;options=[];active=null;pending=null;$('q').value='';$('q').placeholder='Waar wil je heen?';draw();idle();}
 
 /* ---- vertrektijd voorspellen ---- */
 async function forecast(){
