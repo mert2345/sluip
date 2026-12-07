@@ -53,6 +53,7 @@ input[type=text],input[type=password]{width:100%;font:inherit;color:var(--txt);b
 #alert.red{background:#4a1010;border-color:var(--bad)}
 .haz{width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid #ffb020;display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 2px 8px #0007}
 .haz.cam{border-color:#ff5d5d}
+#map.far .haz{display:none}
 .navbar{display:flex;align-items:center;gap:10px}
 .navbar .eta{flex:1;text-align:center}
 .navbar .eta b{font-size:30px;line-height:1.1}
@@ -187,7 +188,7 @@ a{color:var(--acc)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='7 dec 23:05';let newVer='';
+const VER='7 dec 23:25';let newVer='';
 const store={
   get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -201,8 +202,23 @@ const rad=d=>d*Math.PI/180;
 function dist(a,b){const dLat=rad(b.lat-a.lat),dLon=rad(b.lon-a.lon),s=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLon/2)**2;return 12742000*Math.asin(Math.sqrt(s));}
 function bearing(a,b){const y=Math.sin(rad(b.lon-a.lon))*Math.cos(rad(b.lat)),x=Math.cos(rad(a.lat))*Math.sin(rad(b.lat))-Math.sin(rad(a.lat))*Math.cos(rad(b.lat))*Math.cos(rad(b.lon-a.lon));return(Math.atan2(y,x)*180/Math.PI+360)%360;}
 function projSeg(p,a,b){const kx=Math.cos(rad(p.lat))*111320,ky=110540,ax=(a.lon-p.lon)*kx,ay=(a.lat-p.lat)*ky,dx=(b.lon-a.lon)*kx,dy=(b.lat-a.lat)*ky,l2=dx*dx+dy*dy;let t=l2?-(ax*dx+ay*dy)/l2:0;t=Math.max(0,Math.min(1,t));return{d:Math.hypot(ax+t*dx,ay+t*dy),t};}
+/* zoekrooster per route (vakjes van ±4 km): zo hoeft niet bij elke vraag de hele route van tienduizenden punten te worden doorlopen */
+function rIndex(route){
+  if(route.ix)return route.ix;const ix=new Map(),p=route.pts,K=(la,lo)=>Math.floor(la*25)*100000+Math.floor(lo*25)+50000,add=(k,i)=>{let a=ix.get(k);if(!a){a=[];ix.set(k,a);}if(a[a.length-1]!==i)a.push(i);};
+  for(let i=0;i<p.length-1;i++){const a=p[i],b=p[i+1];add(K(a.lat,a.lon),i);add(K(b.lat,b.lon),i);
+    const n=Math.ceil(Math.max(Math.abs(a.lat-b.lat),Math.abs(a.lon-b.lon))/.03);for(let q=1;q<n;q++)add(K(a.lat+(b.lat-a.lat)*q/n,a.lon+(b.lon-a.lon)*q/n),i);}
+  route.ix=ix;return ix;
+}
 /* dichtstbijzijnde punt op de route: afstand tot route (d) en afgelegde meters (off) */
-function locate(route,p){let best={d:1e9,i:0,t:0};const pts=route.pts;for(let i=0;i<pts.length-1;i++){const r=projSeg(p,pts[i],pts[i+1]);if(r.d<best.d)best={d:r.d,i,t:r.t};}
+function locate(route,p){
+  let best={d:1e9,i:0,t:0};const pts=route.pts;
+  if(pts.length>300){
+    const ix=rIndex(route),la=Math.floor(p.lat*25),lo=Math.floor(p.lon*25);let seen=false;
+    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const l=ix.get((la+a)*100000+(lo+b)+50000);if(!l)continue;seen=true;
+      for(let q=0;q<l.length;q++){const i=l[q],r=projSeg(p,pts[i],pts[i+1]);if(r.d<best.d)best={d:r.d,i,t:r.t};}}
+    if(!seen){const st=Math.ceil(pts.length/2000);     // ver van de route: grove schatting is genoeg
+      for(let i=0;i<pts.length-1;i+=st){const r=projSeg(p,pts[i],pts[Math.min(i+st,pts.length-1)]);if(r.d<best.d)best={d:r.d,i,t:0};}}
+  }else for(let i=0;i<pts.length-1;i++){const r=projSeg(p,pts[i],pts[i+1]);if(r.d<best.d)best={d:r.d,i,t:r.t};}
   best.off=route.cum[best.i]+best.t*((route.cum[best.i+1]??route.cum[best.i])-route.cum[best.i]);return best;}
 function pointAt(route,off){const c=route.cum,p=route.pts;if(off<=0)return{...p[0],brg:bearing(p[0],p[1]||p[0])};let i=1;while(i<c.length-1&&c[i]<off)i++;const a=p[i-1],b=p[i],f=c[i]>c[i-1]?Math.min(1,(off-c[i-1])/(c[i]-c[i-1])):1;return{lat:a.lat+(b.lat-a.lat)*f,lon:a.lon+(b.lon-a.lon)*f,brg:bearing(a,b)};}
 /* TomTom-reistijd tot een bepaald punt op de route (interpolatie tussen de aanwijzingen) */
@@ -615,6 +631,7 @@ function setTiles(){
     map.addLayer({id:'flow',type:'raster',source:'flow',paint:{'raster-opacity':.75}},'alts');
   }
 }
+map.on('zoom',()=>{$('map').classList.toggle('far',map.getZoom()<7.2);});     // ver uitgezoomd: meldingen verbergen, anders dekken ze de kaart af
 map.on('dragstart',e=>{if(navigating&&e.originalEvent){follow=false;$('recenter').style.display='block';}});
 $('recenter').onclick=()=>{follow=true;$('recenter').style.display='none';if(navigating)camera();else if(pos)map.easeTo({center:[pos.lon,pos.lat],zoom:Math.max(map.getZoom(),15)});};
 map.on('click',e=>{if(cfg.sim&&!navigating&&!(mapReady&&map.queryRenderedFeatures(e.point,{layers:['alts']}).length)){onFix({lat:e.lngLat.lat,lon:e.lngLat.lng,speed:0,heading:null,acc:5,t:Date.now(),sim:true});toast('Startpunt gezet');}});
@@ -626,7 +643,7 @@ function draw(){
   map.getSource('pending').setData(fc(nav&&pending?[line(pending)]:[]));
   map.getSource('route').setData(fc(main?[line(main)]:[]));
   prevMs.forEach(m=>m.remove());prevMs=[];
-  if(!nav){const seen={};options.forEach(r=>(r.inc||[]).forEach(a=>{if(seen[a.id]||prevMs.length>120||(a.cat===6&&a.delay<120))return;seen[a.id]=1;
+  if(!nav){const seen={},PR={8:0,1:1,9:2,7:3,14:4,6:5};options.forEach((r,ri)=>(r.inc||[]).slice().sort((a,b)=>(PR[a.cat]??6)-(PR[b.cat]??6)).forEach(a=>{if(seen[a.id]||prevMs.length>=(ri===sel?40:25)||(a.cat===6&&a.delay<120))return;seen[a.id]=1;
     const el=mkEl('<div class="haz">'+CAT[a.cat][1]+'</div>');el.onclick=ev=>{ev.stopPropagation();toast(CAT[a.cat][0]+(a.txt?': '+a.txt:'')+(a.delay>=60?' · +'+fmtMin(a.delay):''),5000);};
     prevMs.push(new maplibregl.Marker({element:el}).setLngLat([a.lon,a.lat]).addTo(map));}));}
   /* kaartje met het tijdsverschil op elke andere route, op een plek waar die van de gekozen route afwijkt */
