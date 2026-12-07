@@ -588,7 +588,9 @@ function savePlan(){store.set('sluip.plan',{t:Date.now(),plan});}
 
 /* ---- onderpaneel ---- */
 let sheetMode='',optCollapsed=false;
-function sheet(html){$('sheet').innerHTML=html;sheetMode='';}
+function sheet(html){const el=$('sheet');el.innerHTML=html;sheetMode='';
+  /* iPhone tekent een schuifbaar paneel soms niet opnieuw als de inhoud tijdens een veeg wordt vervangen: opnieuw laten opbouwen */
+  el.scrollTop=0;el.style.display='none';void el.offsetHeight;el.style.display='';}
 function fitRoute(r,bottom){const b=new maplibregl.LngLatBounds();r.pts.forEach(q=>b.extend([q.lon,q.lat]));map.fitBounds(b,{padding:{top:90,bottom,left:45,right:45},bearing:0,pitch:0});}
 /* routes bekijken vóór het starten: paneel omlaag vegen = klein balkje, kaart toont de gekozen route */
 function showMini(){
@@ -601,8 +603,9 @@ function showMini(){
 (function(){const sh=$('sheet');let ty=null,top0=0;
   sh.addEventListener('touchstart',e=>{ty=e.touches[0].clientY;top0=sh.scrollTop;},{passive:true});
   sh.addEventListener('touchend',e=>{if(ty==null||sheetMode!=='options')return;const dy=e.changedTouches[0].clientY-ty;ty=null;
-    if(dy>45&&top0<=0&&!optCollapsed){optCollapsed=true;showOptions();}
-    else if(dy<-35&&optCollapsed){optCollapsed=false;showOptions();fitRoute(options[sel],340);}},{passive:true});
+    /* pas ná de aanraking de inhoud wisselen, niet er middenin */
+    if(dy>45&&top0<=0&&!optCollapsed)setTimeout(()=>{if(sheetMode==='options'){optCollapsed=true;showOptions();}},60);
+    else if(dy<-35&&optCollapsed)setTimeout(()=>{if(sheetMode==='options'){optCollapsed=false;showOptions();fitRoute(options[sel],340);}},60);},{passive:true});
 })();
 function idle(){
   const sp=store.get('sluip.plan',null),ok=sp&&sp.plan&&sp.plan.length&&Date.now()-sp.t<2592e5,n=ok?sp.plan.length:0;   // onderbroken rit, tot 3 dagen terug
