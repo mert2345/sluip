@@ -61,11 +61,15 @@ select{font:inherit;color:var(--txt);background:var(--card);border:1px solid var
 .pin.stp{background:#ffb020;color:#201400;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-width:2px}
 .stop{display:flex;justify-content:space-between;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:5px 5px 5px 12px;margin-bottom:5px;font-size:14px}
 .stop button{padding:4px 11px;border-radius:8px}
-.btns button{padding:12px 8px;font-size:14px}
+.btns button{padding:12px 6px;font-size:14px}
+.rec{padding:11px 4px;border-bottom:1px solid var(--line)}
+.rec:last-child{border:0}
+.rec small{display:block;color:var(--mut)}
+#pick{position:fixed;z-index:1150;left:0;right:0;bottom:0;display:none;background:var(--bg);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));max-height:70vh;overflow-y:auto;box-shadow:0 -6px 24px #000b}
 .me{width:32px;height:32px;border-radius:50%;background:#3b82f6;border:3px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 7px #3b82f633}
 .maplibregl-ctrl-bottom-left{bottom:calc(200px + env(safe-area-inset-bottom))}
 .maplibregl-ctrl-attrib{font-size:10px}
-#sheet{position:fixed;z-index:1000;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));max-height:60vh;overflow-y:auto;box-shadow:0 -6px 24px #0009}
+#sheet{position:fixed;z-index:1000;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));max-height:72vh;overflow-y:auto;box-shadow:0 -6px 24px #0009}
 .mut{color:var(--mut)}.sm{font-size:13px}
 .row{display:flex;gap:8px;align-items:center}
 .row>*{flex:1}
@@ -130,6 +134,11 @@ a{color:var(--acc)}
   <h3>TomTom API-sleutel</h3>
   <input id="key" type="password" placeholder="Plak hier je sleutel">
   <p class="sm mut">Gratis aan te maken op <a href="https://developer.tomtom.com" target="_blank" rel="noopener">developer.tomtom.com</a> (geen creditcard nodig). De sleutel blijft alleen op dit toestel staan.</p>
+  <h3>Extra verkeersbronnen (optioneel)</h3>
+  <input id="hereKey" type="password" placeholder="HERE API-sleutel">
+  <input id="googleKey" type="password" placeholder="Google Routes API-sleutel" style="margin-top:8px">
+  <p class="sm mut">Met een extra sleutel vraagt de app dezelfde rit ook daar op en legt de routes naast elkaar. HERE (<a href="https://developer.here.com" target="_blank" rel="noopener">developer.here.com</a>) levert ook de tolkosten. Google (Routes API in <a href="https://console.cloud.google.com" target="_blank" rel="noopener">Google Cloud</a>) vraagt een betaalaccount met creditcard.</p>
+  <div id="srcStats" class="sm"></div>
   <h3>Route</h3>
   <label class="t">Wissel pas bij winst van <span><b id="thV"></b> min</span></label>
   <input id="th" type="range" min="1" max="10" step="1" style="width:100%;accent-color:var(--acc)">
@@ -155,6 +164,7 @@ a{color:var(--acc)}
   <button class="pri" id="close" style="width:100%;margin-top:14px">Opslaan en sluiten</button>
 </div>
 
+<div id="pick"></div>
 <div id="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js"></script>
@@ -165,7 +175,7 @@ const store={
   get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
 };
-let cfg=Object.assign({key:'',threshold:2,auto:false,voice:true,traffic:true,rotate:true,mapStyle:'auto',view3d:true,incidents:true,cameras:true,avMotor:false,avToll:false,avFerry:false,avUnpaved:true,sim:false},store.get('sluip.cfg',{}));
+let cfg=Object.assign({key:'',threshold:2,auto:false,hereKey:'',googleKey:'',voice:true,traffic:true,rotate:true,mapStyle:'auto',view3d:true,incidents:true,cameras:true,avMotor:false,avToll:false,avFerry:false,avUnpaved:true,sim:false},store.get('sluip.cfg',{}));
 let learn=store.get('sluip.learn',{});      // cel+richting+tijdvak -> [aantal keer gereden, meters, seconden]
 let trips=store.get('sluip.trips',[]);      // afgeronde ritten: voorspeld vs. werkelijk
 let stats=Object.assign({km:0},store.get('sluip.stats',{}));
@@ -230,16 +240,100 @@ function parseRoute(r,t0){
     else if(sc.maxSpeedLimitInKmh)limits.push({a,b,v:sc.maxSpeedLimitInKmh});});
   const tt=[[0,0]];all.forEach(x=>{const l=tt[tt.length-1];if(x.off>l[0]&&x.t>=l[1])tt.push([x.off,x.t]);});
   const l=tt[tt.length-1];if(l[0]<total)tt.push([total,Math.max(s.travelTimeInSeconds,l[1])]);
-  const route={pts,cum,len:total,time:s.travelTimeInSeconds,delay:s.trafficDelayInSeconds||0,ins,all,lanes,limits,tt,created:t0||Date.now()};
-  return Object.assign(route,predict(route,route.created));
+  /* tol, vignetten en landen op de route */
+  let tk=0,tk2=0;const vig=[],ctry=[];(r.sections||[]).forEach(sc=>{const a=cum[sc.startPointIndex],b=cum[sc.endPointIndex];if(a==null||b==null)return;
+    if(sc.sectionType==='TOLL_ROAD')tk+=(b-a)/1000;else if(sc.sectionType==='TOLL')tk2+=(b-a)/1000;
+    else if(sc.sectionType==='TOLL_VIGNETTE'&&sc.countryCode){if(!vig.includes(sc.countryCode))vig.push(sc.countryCode);}
+    else if(sc.sectionType==='COUNTRY'&&sc.countryCode&&!ctry.includes(sc.countryCode))ctry.push(sc.countryCode);});
+  const route={pts,cum,len:total,time:s.travelTimeInSeconds,delay:s.trafficDelayInSeconds||0,ins,all,lanes,limits,tt,created:t0||Date.now(),src:'TomTom',toll:{km:tk||tk2,vig,ctry,cost:null}};
+  Object.assign(route,predict(route,route.created));route.times={TomTom:route.pred};return route;
+}
+/* ---- routes van andere bronnen (HERE, Google) omzetten naar hetzelfde formaat, zodat leren, voorspellen en navigeren er ook op werken ---- */
+function buildRoute(src,pts,time,steps,mTotal,t0){
+  const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+dist(pts[i-1],pts[i]));
+  const total=cum[cum.length-1],sum=steps.reduce((a,x)=>a+(x.dur||0),0)||1,k=time/sum;let t=0;
+  const all=steps.map(x=>{const off=x.m!=null?Math.min(total,x.m*(mTotal?total/mTotal:1)):cum[Math.min(x.i||0,cum.length-1)],q=pointAt({pts,cum},off);
+    const o={off,t,msg:x.msg||'',man:x.man||'',street:'',roads:[],sign:'',exit:'',rbt:x.rbt||0,ext:true,id:(x.man||'')+'|'+q.lat.toFixed(4)+','+q.lon.toFixed(4)};t+=(x.dur||0)*k;return o;});
+  const ins=all.filter(x=>x.man!=='DEPART'&&(x.man||x.msg)),tt=[[0,0]];
+  all.forEach(x=>{const l=tt[tt.length-1];if(x.off>l[0]&&x.t>=l[1])tt.push([x.off,x.t]);});
+  const l=tt[tt.length-1];if(l[0]<total)tt.push([total,Math.max(time,l[1])]);
+  const route={pts,cum,len:total,time,delay:0,ins,all,lanes:[],limits:[],tt,created:t0||Date.now(),src,toll:{km:0,vig:[],ctry:[],cost:null}};
+  Object.assign(route,predict(route,route.created));route.times={[src]:route.pred};return route;
+}
+function decGoogle(e){const pts=[];let i=0,lat=0,lon=0;while(i<e.length){for(let k=0;k<2;k++){let r=0,sh=0,b;do{b=e.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5;}while(b>=32);const d=r&1?~(r>>1):r>>1;if(k)lon+=d;else lat+=d;}pts.push({lat:lat/1e5,lon:lon/1e5});}return pts;}
+function decHere(e){const T='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';let i=0;
+  const uv=()=>{let r=0,m=1,b;do{b=T.indexOf(e[i++]);r+=(b&31)*m;m*=32;}while(b>=32);return r;},sv=()=>{const u=uv();return u%2?-(u+1)/2:u/2;};
+  uv();const h=uv(),f=Math.pow(10,h&15),third=(h>>4)&7;let lat=0,lon=0;const pts=[];
+  while(i<e.length){lat+=sv();lon+=sv();if(third)sv();pts.push({lat:lat/f,lon:lon/f});}return pts;}
+function hereMan(a){const d=a.direction==='left'?'LEFT':a.direction==='right'?'RIGHT':'';
+  switch(a.action){case'depart':return'DEPART';case'arrive':return'ARRIVE';case'uTurn':return'MAKE_UTURN';case'roundaboutExit':return d?'ROUNDABOUT_'+d:'ROUNDABOUT_CROSS';
+    case'turn':return d?(a.severity==='heavy'?'SHARP_':a.severity==='light'?'BEAR_':'TURN_')+d:'STRAIGHT';case'keep':return d?'KEEP_'+d:'STRAIGHT';
+    case'exit':return d==='LEFT'?'MOTORWAY_EXIT_LEFT':'MOTORWAY_EXIT_RIGHT';case'ramp':return'ENTRANCE_RAMP';case'continue':return'FOLLOW';default:return'';}}
+async function fetchHere(from,to){
+  const p=new URLSearchParams({transportMode:'car',origin:from.lat+','+from.lon,destination:to.lat+','+to.lon,return:'polyline,summary,actions,instructions,tolls',alternatives:'3',lang:'nl-NL',currency:'EUR',apiKey:cfg.hereKey});
+  const av=[];if(cfg.avToll)av.push('tollRoad');if(cfg.avMotor)av.push('controlledAccessHighway');if(cfg.avFerry)av.push('ferry');if(cfg.avUnpaved)av.push('dirtRoad');if(av.length)p.set('avoid[features]',av.join(','));
+  const r=await fetch('https://router.hereapi.com/v8/routes?'+p);if(!r.ok)throw new Error('HERE gaf fout '+r.status);const j=await r.json();
+  return(j.routes||[]).map(rt=>{let pts=[],time=0;const steps=[],fares={};
+    (rt.sections||[]).forEach(sc=>{const base=pts.length;pts=pts.concat(decHere(sc.polyline||''));time+=(sc.summary&&sc.summary.duration)||0;
+      (sc.actions||[]).forEach(a=>steps.push({i:base+(a.offset||0),dur:a.duration||0,man:hereMan(a),msg:a.instruction||'',rbt:a.action==='roundaboutExit'?(a.exit||0):0}));
+      (sc.tolls||[]).forEach(t=>{const f=(t.fares||[])[0];if(f&&f.price&&f.price.value!=null&&!fares[f.id])fares[f.id]=[+f.price.value,f.price.currency||'EUR'];});});
+    if(pts.length<2||!time)return null;const route=buildRoute('HERE',pts,time,steps);
+    const cost={};Object.values(fares).forEach(q=>{cost[q[1]]=(cost[q[1]]||0)+q[0];});route.toll.cost=Object.keys(cost).length?cost:null;return route;}).filter(Boolean);
+}
+const GMAN={TURN_LEFT:'TURN_LEFT',TURN_RIGHT:'TURN_RIGHT',TURN_SLIGHT_LEFT:'BEAR_LEFT',TURN_SLIGHT_RIGHT:'BEAR_RIGHT',TURN_SHARP_LEFT:'SHARP_LEFT',TURN_SHARP_RIGHT:'SHARP_RIGHT',UTURN_LEFT:'MAKE_UTURN',UTURN_RIGHT:'MAKE_UTURN',STRAIGHT:'STRAIGHT',RAMP_LEFT:'KEEP_LEFT',RAMP_RIGHT:'KEEP_RIGHT',FORK_LEFT:'KEEP_LEFT',FORK_RIGHT:'KEEP_RIGHT',MERGE:'ENTER_MOTORWAY',ROUNDABOUT_LEFT:'ROUNDABOUT_LEFT',ROUNDABOUT_RIGHT:'ROUNDABOUT_RIGHT',DEPART:'DEPART',NAME_CHANGE:'FOLLOW',FERRY:'TAKE_FERRY'};
+async function fetchGoogle(from,to){
+  const ll=q=>({location:{latLng:{latitude:q.lat,longitude:q.lon}}});
+  const r=await fetch('https://routes.googleapis.com/directions/v2:computeRoutes',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':cfg.googleKey,
+      'X-Goog-FieldMask':'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.steps.distanceMeters,routes.legs.steps.staticDuration,routes.legs.steps.navigationInstruction'},
+    body:JSON.stringify({origin:ll(from),destination:ll(to),travelMode:'DRIVE',routingPreference:'TRAFFIC_AWARE_OPTIMAL',computeAlternativeRoutes:true,languageCode:'nl-NL',units:'METRIC',routeModifiers:{avoidTolls:!!cfg.avToll,avoidHighways:!!cfg.avMotor,avoidFerries:!!cfg.avFerry}})});
+  if(!r.ok)throw new Error('Google gaf fout '+r.status);const j=await r.json();
+  return(j.routes||[]).map(rt=>{const pts=decGoogle((rt.polyline&&rt.polyline.encodedPolyline)||''),time=parseInt(rt.duration)||0;if(pts.length<2||!time)return null;
+    const steps=[];let m=0;(rt.legs||[]).forEach(l=>(l.steps||[]).forEach(st=>{const ni=st.navigationInstruction||{};steps.push({m,dur:parseInt(st.staticDuration)||0,man:GMAN[ni.maneuver]||'',msg:ni.instructions||''});m+=st.distanceMeters||0;}));
+    steps.push({m,dur:0,man:'ARRIVE',msg:''});return buildRoute('Google',pts,time,steps,m||rt.distanceMeters);}).filter(Boolean);
+}
+/* ---- bronnen samenvoegen. De app leert per bron hoeveel die er gemiddeld naast zit (srcBias) en weegt dat mee ---- */
+let srcBias=Object.assign({TomTom:1,HERE:1,Google:1},store.get('sluip.bias',{})),extraT=0,extraErr={};
+function rescore(list){list.forEach(r=>{const k=Object.keys(r.times);r.pred=k.reduce((a,q)=>a+r.times[q]*(srcBias[q]||1),0)/k.length;});return list.sort((a,b)=>a.pred-b.pred);}
+async function fetchAll(from,to,o={}){
+  const jobs=[fetchRoutes(from,to,o)];extraErr={};
+  if(o.extra!==false){
+    if(cfg.hereKey)jobs.push(fetchHere(from,to).catch(e=>{extraErr.HERE=e.message;return[];}));
+    if(cfg.googleKey)jobs.push(fetchGoogle(from,to).catch(e=>{extraErr.Google=e.message;return[];}));}
+  const res=await Promise.all(jobs),list=res[0];
+  res.slice(1).forEach(ex=>ex.forEach(e=>{const m=list.find(b=>overlap(e,b)>=.85&&overlap(b,e)>=.85);     // zelfde weg als een route die we al hebben: tijden naast elkaar leggen
+    if(m){m.times[e.src]=e.times[e.src];if(e.toll.cost&&!m.toll.cost)m.toll.cost=e.toll.cost;}else list.push(e);}));
+  return rescore(list);
+}
+function learnBias(times,actual){if(!times||actual<180)return;Object.keys(times).forEach(q=>{const ratio=Math.min(1.6,Math.max(.6,actual/times[q]));srcBias[q]=+(((srcBias[q]||1)*.8+ratio*.2)).toFixed(3);});store.set('sluip.bias',srcBias);}
+/* ---- tol en vignetten in gewone taal ---- */
+const CN={NLD:'Nederland',BEL:'België',DEU:'Duitsland',FRA:'Frankrijk',LUX:'Luxemburg',AUT:'Oostenrijk',CHE:'Zwitserland',ITA:'Italië',CZE:'Tsjechië',SVK:'Slowakije',SVN:'Slovenië',HUN:'Hongarije',HRV:'Kroatië',SRB:'Servië',BGR:'Bulgarije',ROU:'Roemenië',GRC:'Griekenland',TUR:'Turkije',POL:'Polen',ESP:'Spanje',DNK:'Denemarken',MKD:'Noord-Macedonië',BIH:'Bosnië en Herzegovina',MNE:'Montenegro',ALB:'Albanië'};
+const VIGN=['AUT','CHE','CZE','SVK','SVN','HUN','ROU','BGR'];
+function sumToll(list){const t={km:0,vig:[],ctry:[],cost:null};list.forEach(r=>{if(!r||!r.toll)return;t.km+=r.toll.km;r.toll.vig.forEach(c=>{if(!t.vig.includes(c))t.vig.push(c);});r.toll.ctry.forEach(c=>{if(!t.ctry.includes(c))t.ctry.push(c);});
+  if(r.toll.cost){t.cost=t.cost||{};Object.keys(r.toll.cost).forEach(c=>{t.cost[c]=(t.cost[c]||0)+r.toll.cost[c];});}});return t;}
+function tollText(t){if(!t)return'';const out=[];
+  if(t.cost)out.push('Tol ± '+Object.keys(t.cost).map(c=>(c==='EUR'?'€ ':c+' ')+t.cost[c].toFixed(2).replace('.',',')).join(' + '));else if(t.km>=1)out.push(Math.round(t.km)+' km tolweg');
+  const v=t.vig.length?t.vig:t.ctry.filter(c=>VIGN.includes(c));
+  if(v.length)out.push((t.vig.length?'Vignet nodig: ':'Vignet mogelijk nodig: ')+v.map(c=>CN[c]||c).join(', '));
+  if(t.ctry.includes('TUR'))out.push('Turkije: HGS-tolsticker voor tolwegen');
+  return out.join(' · ');}
+/* ---- tankstations en laadpalen langs de route (tot 150 km vooruit, maximaal een kwartier omrijden) ---- */
+async function fetchAlong(route,off,kind){
+  const pts=[];let last=-1e9;for(let i=0;i<route.pts.length;i++){const c=route.cum[i];if(c<off)continue;if(c>off+150000)break;if(c-last>=600){pts.push({lat:route.pts[i].lat,lon:route.pts[i].lon});last=c;}}
+  if(pts.length<2)return[];
+  const p=new URLSearchParams({key:cfg.key,maxDetourTime:'900',limit:'20',categorySet:kind==='ev'?'7309':'7311',language:'nl-NL'});
+  const r=await fetch('https://api.tomtom.com/search/2/searchAlongRoute/'+encodeURIComponent(kind==='ev'?'electric vehicle station':'petrol station')+'.json?'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({route:{points:pts}})});
+  if(!r.ok)throw new Error('Zoeken langs de route gaf fout '+r.status);const j=await r.json();
+  return(j.results||[]).map(x=>{const q={lat:x.position.lat,lon:x.position.lon};return{name:(x.poi&&x.poi.name)||'Station',sub:(x.address&&x.address.freeformAddress)||'',lat:q.lat,lon:q.lon,detour:x.detourTime||0,ahead:locate(route,q).off-off};}).filter(x=>x.ahead>-300).sort((a,b)=>a.ahead-b.ahead);
 }
 /* ---- aanwijzingen in eigen woorden, zoals Waze ---- */
 const ORD=['','eerste','tweede','derde','vierde','vijfde','zesde','zevende','achtste'];
 const VERB={TURN_RIGHT:'sla rechtsaf',TURN_LEFT:'sla linksaf',SHARP_RIGHT:'sla scherp rechtsaf',SHARP_LEFT:'sla scherp linksaf',BEAR_RIGHT:'ga flauw naar rechts',BEAR_LEFT:'ga flauw naar links',KEEP_RIGHT:'houd rechts aan',KEEP_LEFT:'houd links aan',STRAIGHT:'ga rechtdoor',MAKE_UTURN:'keer om',TRY_MAKE_UTURN:'keer om zodra het kan',ENTER_MOTORWAY:'voeg in op de snelweg',ENTER_FREEWAY:'voeg in op de snelweg',ENTER_HIGHWAY:'voeg in op de autoweg',TAKE_EXIT:'neem de afrit',MOTORWAY_EXIT_LEFT:'neem de afrit links',MOTORWAY_EXIT_RIGHT:'neem de afrit rechts',ROUNDABOUT_RIGHT:'ga op de rotonde rechtsaf',ROUNDABOUT_LEFT:'ga op de rotonde linksaf',ROUNDABOUT_CROSS:'ga op de rotonde rechtdoor',ROUNDABOUT_BACK:'keer om op de rotonde',FOLLOW:'volg de weg',SWITCH_PARALLEL_ROAD:'ga naar de parallelweg',SWITCH_MAIN_ROAD:'ga naar de hoofdrijbaan',ENTRANCE_RAMP:'neem de oprit',TAKE_FERRY:'neem de veerboot',ARRIVE:'je bestemming is bereikt',ARRIVE_LEFT:'je bestemming ligt links',ARRIVE_RIGHT:'je bestemming ligt rechts'};
 const cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
 function phrase(x){
-  let v=VERB[x.man];if(!v)return x.msg||'volg de route';
+  let v=VERB[x.man];
   if(/^ARRIVE/.test(x.man))return v;
+  if(x.ext&&x.msg)return(x.msg.charAt(0).toLowerCase()+x.msg.slice(1)).replace(/\.$/,'');     // route van HERE/Google: hun eigen zin
+  if(!v)return x.msg||'volg de route';
   if(/^ROUNDABOUT/.test(x.man)&&ORD[x.rbt])v='neem op de rotonde de '+ORD[x.rbt]+' afslag';
   if(/EXIT/.test(x.man)&&x.exit)v='neem afrit '+x.exit+(x.man==='MOTORWAY_EXIT_LEFT'?' links':'');
   const road=x.roads[0]||'';
@@ -295,16 +389,19 @@ function isDark(lat,lon,date){const d=date||new Date(),N=Math.floor((d-new Date(
 /* welk deel van route a loopt over route b (0..1) */
 function overlap(a,b){let n=0,hit=0;const step=Math.max(1,Math.floor(a.pts.length/60));for(let i=0;i<a.pts.length;i+=step){n++;if(locate(b,a.pts[i]).d<40)hit++;}return n?hit/n:0;}
 
-async function api(url){const r=await fetch(url);if(!r.ok)throw new Error(r.status===403?'API-sleutel geweigerd – controleer hem bij Instellingen':r.status===429?'Daglimiet van TomTom bereikt':'TomTom gaf fout '+r.status);return r.json();}
+async function api(url){const r=await fetch(url);if(!r.ok)throw Object.assign(new Error(r.status===403?'API-sleutel geweigerd – controleer hem bij Instellingen':r.status===429?'Daglimiet van TomTom bereikt':'TomTom gaf fout '+r.status),{status:r.status});return r.json();}
+const SECSETS=[['lanes','speedLimit','toll','tollVignette','country'],['speedLimit','toll','tollVignette','country'],['speedLimit'],[]];let secIdx=0;
 async function fetchRoutes(from,to,o={}){
   const p=new URLSearchParams({key:cfg.key,traffic:'true',routeType:'fastest',travelMode:'car',maxAlternatives:String(o.alts??3),instructionsType:'text',language:'nl-NL',computeTravelTimeFor:'all'});
-  p.append('sectionType','lanes');p.append('sectionType','speedLimit');
   if(o.departAt)p.set('departAt',new Date(o.departAt).toISOString().slice(0,19)+'Z');
   if(from.heading!=null&&from.speed>3&&!o.departAt)p.set('vehicleHeading',String(Math.round(from.heading)%360));
   if(cfg.avMotor)p.append('avoid','motorways');if(cfg.avToll)p.append('avoid','tollRoads');if(cfg.avFerry)p.append('avoid','ferries');if(cfg.avUnpaved)p.append('avoid','unpavedRoads');
   const via=(o.via||[]).map(q=>q.lat+','+q.lon+':').join('');if(via)p.set('maxAlternatives','0');   // met tussenpunten geeft TomTom geen alternatieven
-  const j=await api('https://api.tomtom.com/routing/1/calculateRoute/'+from.lat+','+from.lon+':'+via+to.lat+','+to.lon+'/json?'+p);
-  return(j.routes||[]).map(r=>parseRoute(r,o.departAt||Date.now())).sort((a,b)=>a.pred-b.pred);
+  /* extra gegevens (rijstroken, limieten, tol, landen) zijn optioneel: weigert TomTom een soort, dan zonder die soort opnieuw vragen */
+  const url='https://api.tomtom.com/routing/1/calculateRoute/'+from.lat+','+from.lon+':'+via+to.lat+','+to.lon+'/json?',start=secIdx;let j;
+  for(;;){const q=new URLSearchParams(p);SECSETS[secIdx].forEach(x=>q.append('sectionType',x));
+    try{j=await api(url+q);break;}catch(e){if(e.status===400&&secIdx<SECSETS.length-1){secIdx++;continue;}secIdx=start;throw e;}}
+  return rescore((j.routes||[]).map(r=>parseRoute(r,o.departAt||Date.now())));
 }
 async function searchPlaces(q,near){
   const p=new URLSearchParams({key:cfg.key,limit:'8',language:'nl-NL',typeahead:'true'});   // geen landenfilter: heel Europa en Turkije
@@ -325,6 +422,7 @@ let toastT;function toast(t,ms=3500){const e=$('toast');e.textContent=t;e.style.
 let saidTxt='',saidT=0;
 function say(t){if(!cfg.voice||!('speechSynthesis'in window))return;if(t===saidTxt&&Date.now()-saidT<90000)return;saidTxt=t;saidT=Date.now();try{const u=new SpeechSynthesisUtterance(t);u.lang='nl-NL';speechSynthesis.speak(u);}catch(e){}}
 
+let favs=store.get('sluip.favs',{}),recents=store.get('sluip.recent',[]),startTimes=null,lastEtaT=0;
 let plan=[],rest=null,restT=0,addingStop=false,destMs=[],legBusy=false;   // plan = tussenstops in volgorde + eindbestemming; dest = het eerstvolgende doel
 let pos=null,dest=null,options=[],sel=0,active=null,navigating=false,follow=true,pending=null,pendingT=0;
 let lastCheck=0,checking=false,offCount=0,startT=0,startPred=0,simOff=0,wake=null,curLoc=null;
@@ -472,7 +570,7 @@ async function fetchRest(){rest=null;restT=Date.now();if(plan.length<2)return;
   try{rest=(await fetchRoutes(plan[0],plan[plan.length-1],{alts:0,via:plan.slice(1,-1)}))[0]||null;}catch(e){}}
 async function compute(){
   dest=plan[0];sheet('<div class="mut">Routes berekenen…</div>');
-  try{options=await fetchRoutes(pos,dest);sel=0;if(!options.length)throw new Error('Geen route gevonden');
+  try{options=await fetchAll(pos,dest);sel=0;if(!options.length)throw new Error('Geen route gevonden');
     await fetchRest();draw();
     const b=new maplibregl.LngLatBounds();options.forEach(r=>r.pts.forEach(q=>b.extend([q.lon,q.lat])));if(rest)rest.pts.forEach(q=>b.extend([q.lon,q.lat]));
     map.fitBounds(b,{padding:{top:90,bottom:320,left:40,right:40},bearing:0,pitch:0});showOptions();
@@ -485,19 +583,30 @@ function sheet(html){$('sheet').innerHTML=html;}
 function idle(){
   const sp=store.get('sluip.plan',null),ok=sp&&sp.plan&&sp.plan.length&&Date.now()-sp.t<2592e5,n=ok?sp.plan.length:0;   // onderbroken rit, tot 3 dagen terug
   sheet('<b>Sluip</b><div class="mut sm">Zoek een bestemming. Tijdens het rijden leert de app hoe druk elke straat op elk tijdstip is'+(stats.km>1?' – tot nu toe '+Math.round(stats.km)+' km geleerd.':'.')+'</div>'+
-    (ok?'<div class="row" style="margin-top:10px"><button class="pri" id="resume">Verder naar '+esc(sp.plan[n-1].name)+(n>1?' ('+(n-1)+' tussenstop'+(n>2?'s':'')+')':'')+'</button><button id="forget" style="flex:0">✕</button></div>':''));
+    '<div class="row" style="margin-top:10px">'+[['home','🏠','Thuis'],['work','💼','Werk']].map(q=>'<button data-fav="'+q[0]+'">'+q[1]+' '+q[2]+(favs[q[0]]?'':' <span class="mut sm">instellen</span>')+'</button>').join('')+'</div>'+
+    (ok?'<div class="row" style="margin-top:10px"><button class="pri" id="resume">Verder naar '+esc(sp.plan[n-1].name)+(n>1?' ('+(n-1)+' tussenstop'+(n>2?'s':'')+')':'')+'</button><button id="forget" style="flex:0">✕</button></div>':'')+
+    (recents.length?'<div style="margin-top:8px">'+recents.map((q,i)=>'<div class="rec" data-rec="'+i+'">🕘 '+esc(q.name)+'</div>').join('')+'</div>':''));
+  document.querySelectorAll('[data-fav]').forEach(e=>e.onclick=()=>{const f=favs[e.dataset.fav];if(f)chooseDest(f);else toast('Zoek het adres en tik daarna onder de routes op ☆ '+(e.dataset.fav==='home'?'Thuis':'Werk'),5000);});
+  document.querySelectorAll('[data-rec]').forEach(e=>e.onclick=()=>chooseDest(recents[+e.dataset.rec]));
   if(ok){$('resume').onclick=()=>{if(!pos){toast(cfg.sim?'Tik eerst op de kaart om je startpunt te kiezen':'Wacht op gps-signaal…');return;}plan=sp.plan;$('q').value=plan[plan.length-1].name;compute();};
     $('forget').onclick=()=>{store.set('sluip.plan',null);idle();};}
 }
-function optHtml(r,i){return'<div class="opt'+(i===sel?' sel':'')+'" data-i="'+i+'"><b>'+fmtMin(r.pred)+'</b><div class="sm"><div>'+fmtKm(r.len)+' · aankomst '+clock(Date.now()+r.pred*1000)+(i===0?'<span class="tag">SNELST</span>':'')+'</div>'+
-  '<div class="mut">TomTom: '+fmtMin(r.time)+(r.delay>60?' (+'+fmtMin(r.delay)+' file)':'')+' · '+(r.known>.01?Math.round(r.known*100)+'% bekend terrein':'nog niets geleerd')+'</div></div></div>';}
+function optHtml(r,i){
+  const src=Object.keys(r.times).map(k=>k+' '+fmtMin(r.times[k])).join(' · '),tl=tollText(r.toll);
+  return'<div class="opt'+(i===sel?' sel':'')+'" data-i="'+i+'"><b>'+fmtMin(r.pred)+'</b><div class="sm"><div>'+fmtKm(r.len)+' · aankomst '+clock(Date.now()+r.pred*1000)+(i===0?'<span class="tag">SNELST</span>':'')+'</div>'+
+    '<div class="mut">'+src+(r.delay>60?' (+'+fmtMin(r.delay)+' file)':'')+' · '+(r.known>.01?Math.round(r.known*100)+'% bekend terrein':'nog niets geleerd')+'</div>'+
+    (r.src!=='TomTom'?'<div class="mut">Route van '+r.src+': zonder rijstroken en snelheidsborden</div>':'')+(tl?'<div style="color:var(--warn)">'+esc(tl)+'</div>':'')+'</div></div>';}
 function showOptions(){
   const fin=plan[plan.length-1],r=options[sel];
   let head='<div class="sm mut" style="margin-bottom:8px">Naar '+esc(fin.name)+'</div>';
   if(plan.length>1)head+=plan.slice(0,-1).map((q,i)=>'<div class="stop"><span>'+(i+1)+'. '+esc(q.name)+'</span><button data-rm="'+i+'" aria-label="Tussenstop verwijderen">✕</button></div>').join('')+
-    '<div class="sm" style="margin:6px 0 8px">'+(rest?'Hele rit: <b>'+fmtMin(r.pred+rest.pred)+'</b> rijden · '+fmtKm(r.len+rest.len)+' (zonder pauzes)<br>':'')+'<span class="mut">De routes hieronder gaan tot de eerste tussenstop.</span></div>';
+    '<div class="sm" style="margin:6px 0 8px">'+(rest?'Hele rit: <b>'+fmtMin(r.pred+rest.pred)+'</b> rijden · '+fmtKm(r.len+rest.len)+' (zonder pauzes)<br>'+(tollText(sumToll([r,rest]))?'<span style="color:var(--warn)">'+esc(tollText(sumToll([r,rest])))+'</span><br>':''):'')+'<span class="mut">De routes hieronder gaan tot de eerste tussenstop.</span></div>';
+  const errs=Object.keys(extraErr).map(k=>k+': '+extraErr[k]).join(' · ');if(errs)head+='<div class="sm" style="color:var(--bad);margin-bottom:6px">'+esc(errs)+'</div>';
   sheet(head+options.map(optHtml).join('')+
-    '<div class="row btns"><button class="pri" id="go">Start</button><button id="addStop">+ Tussenstop</button><button id="fc">Vertrektijd</button><button id="cancel" style="flex:0">✕</button></div>');
+    '<div class="row btns"><button class="pri" id="go">Start</button><button id="addStop">+ Tussenstop</button><button id="fc">Vertrektijd</button><button id="cancel" style="flex:0">✕</button></div>'+
+    '<div class="row btns" style="margin-top:8px"><button id="fuel">⛽ Tanken</button><button id="ev">🔌 Laden</button><button id="svHome">☆ Thuis</button><button id="svWork">☆ Werk</button></div>');
+  $('fuel').onclick=()=>findStations('fuel');$('ev').onclick=()=>findStations('ev');
+  [['svHome','home','Thuis'],['svWork','work','Werk']].forEach(q=>$(q[0]).onclick=()=>{favs[q[1]]={name:fin.name,lat:fin.lat,lon:fin.lon};store.set('sluip.favs',favs);toast(fin.name+' opgeslagen als '+q[2]);});
   document.querySelectorAll('.opt').forEach(e=>e.onclick=()=>{sel=+e.dataset.i;draw();showOptions();});
   document.querySelectorAll('[data-rm]').forEach(e=>e.onclick=()=>{plan.splice(+e.dataset.rm,1);compute();});
   $('go').onclick=startNav;$('fc').onclick=forecast;$('cancel').onclick=()=>{store.set('sluip.plan',null);clearAll();};
@@ -542,6 +651,8 @@ function laneHtml(sec){return sec.lanes.map(l=>{const on=!!l.follow;let inner=''
 let said={},iconKey='',laneKey=null,paceRoute=null,paceOff=0,paceT=0,paceA=0,paceP=0;
 async function startNav(){
   active=options[sel];navigating=true;follow=true;pending=null;offCount=0;said={};simOff=0;iconKey='';laneKey=null;
+  const fin=plan[plan.length-1];recents=[{name:fin.name,lat:fin.lat,lon:fin.lon}].concat(recents.filter(q=>q.name!==fin.name)).slice(0,6);store.set('sluip.recent',recents);
+  startTimes=Object.assign({},active.times);extraT=Date.now();
   savePlan();startT=Date.now();startPred=active.pred;lastCheck=Date.now();paceRoute=null;paceT=0;paceA=0;paceP=0;
   say('Route gestart. '+fmtMin(active.pred).replace(' u ',' uur ')+' rijden.');
   $('top').style.display='none';$('navTop').style.display='block';muteIcon();['mute','speedo'].forEach(k=>$(k).style.display='block');
@@ -551,8 +662,9 @@ async function startNav(){
 }
 function navSheet(){
   sheet('<div class="navbar"><button class="bad" id="stop" style="width:50px;height:50px;padding:0;border-radius:50%;font-size:20px" aria-label="Stoppen">✕</button>'+
-    '<div class="eta"><b id="sEta">–</b><div class="sm mut"><span id="sMin">–</span> · <span id="sKm">–</span></div><div id="total" class="sm" style="font-weight:600"></div><div id="pace" style="font-size:12px;color:var(--warn)"></div><div class="mut" id="chk" style="font-size:11px"></div></div><div style="width:50px"></div></div>');
+    '<div class="eta"><b id="sEta">–</b><div class="sm mut"><span id="sMin">–</span> · <span id="sKm">–</span></div><div id="total" class="sm" style="font-weight:600"></div><div id="pace" style="font-size:12px;color:var(--warn)"></div><div class="mut" id="chk" style="font-size:11px"></div></div><button id="more" style="width:50px;height:50px;padding:0;border-radius:50%;font-size:22px" aria-label="Meer">⋯</button></div>');
   $('stop').onclick=()=>stopNav(false);
+  $('more').onclick=()=>pick('Onderweg',[{k:'share',html:'↗ Deel mijn aankomsttijd'},{k:'fuel',html:'⛽ Tankstation langs de route'},{k:'ev',html:'🔌 Laadpaal langs de route'}],it=>it.k==='share'?shareEta():findStations(it.k));
 }
 /* ---- meldingen ophalen en op de kaart zetten ---- */
 let rawInc=[],rawCam=[],alerts=[],hazM=[],incT=0,camT=0,alertSaid={};
@@ -571,15 +683,39 @@ async function refreshAlerts(force){
   if(jobs.length){await Promise.all(jobs);mapAlerts();}
 }
 function setActive(r){active=r;simOff=0;offCount=0;pending=null;iconKey='';laneKey=null;$('banner').style.display='none';draw();mapAlerts();}
+/* ---- keuzelijst, tanken/laden, aankomsttijd delen ---- */
+function pick(title,items,onSel){
+  const el=$('pick');el.innerHTML='<div class="row" style="margin-bottom:6px"><b>'+esc(title)+'</b><button id="pickX" style="flex:0">✕</button></div>'+
+    (items.length?items.map((it,i)=>'<div class="rec" data-p="'+i+'">'+it.html+'</div>').join(''):'<div class="mut">Niets gevonden langs dit stuk van de route.</div>');
+  el.style.display='block';$('pickX').onclick=()=>el.style.display='none';
+  el.querySelectorAll('[data-p]').forEach(e=>e.onclick=()=>{el.style.display='none';onSel(items[+e.dataset.p]);});
+}
+async function findStations(kind){
+  const route=navigating?active:options[sel];if(!route)return;toast('Zoeken langs de route…',2000);
+  try{const list=await fetchAlong(route,navigating&&curLoc?curLoc.off:0,kind);
+    pick(kind==='ev'?'Laadpalen langs de route':'Tankstations langs de route',list.map(x=>Object.assign(x,{html:esc(x.name)+'<small>'+fmtKm(Math.max(0,x.ahead))+' verderop · '+(x.detour>45?'+'+fmtMin(x.detour)+' omrijden':'aan de route')+(x.sub?' · '+esc(x.sub):'')+'</small>'})),
+      x=>{plan.unshift({name:x.name,lat:x.lat,lon:x.lon});if(navigating){dest=plan[0];savePlan();toast('Tussenstop toegevoegd: '+x.name);reroute();}else compute();});
+  }catch(e){toast(e.message);}
+}
+async function reroute(){
+  try{const list=await fetchAll(pos,dest);if(list.length){setActive(list[0]);startT=Date.now();startPred=list[0].pred;startTimes=Object.assign({},list[0].times);said={};lastCheck=Date.now();}
+    await fetchRest();draw();refreshAlerts(true);navUpdate();}catch(e){toast(e.message);}
+}
+function shareEta(){
+  const fin=plan[plan.length-1]||dest,text='Ik ben onderweg naar '+fin.name+'. Verwachte aankomst rond '+clock(lastEtaT||Date.now())+'.';
+  if(navigator.share)navigator.share({text}).catch(()=>{});
+  else if(navigator.clipboard)navigator.clipboard.writeText(text).then(()=>toast('Bericht gekopieerd – plak het in WhatsApp of sms')).catch(()=>toast(text,8000));
+  else toast(text,8000);
+}
 /* tussenstop bereikt: door naar het volgende doel */
 async function nextLeg(){
   if(legBusy)return;legBusy=true;
   try{
-    const list=await fetchRoutes(pos,plan[1]);if(!list.length)throw new Error('Geen route naar de volgende stop');
+    const list=await fetchAll(pos,plan[1]);if(!list.length)throw new Error('Geen route naar de volgende stop');
     const done=plan.shift();dest=plan[0];savePlan();
-    if(!cfg.sim){trips.push({n:done.name,t:startT,p:Math.round(startPred),a:Math.round((Date.now()-startT)/1000)});trips=trips.slice(-200);store.set('sluip.trips',trips);}
+    if(!cfg.sim){trips.push({n:done.name,t:startT,p:Math.round(startPred),a:Math.round((Date.now()-startT)/1000)});trips=trips.slice(-200);store.set('sluip.trips',trips);learnBias(startTimes,(Date.now()-startT)/1000);}
     say('De route gaat verder naar '+dest.name+'.');toast('Tussenstop bereikt: '+done.name,6000);
-    startT=Date.now();startPred=list[0].pred;lastCheck=Date.now();said={};paceRoute=null;paceT=0;paceA=0;paceP=0;
+    startT=Date.now();startPred=list[0].pred;startTimes=Object.assign({},list[0].times);lastCheck=Date.now();said={};paceRoute=null;paceT=0;paceA=0;paceP=0;
     setActive(list[0]);await fetchRest();draw();refreshAlerts(true);legBusy=false;
   }catch(e){toast(e.message);setTimeout(()=>{legBusy=false;},10000);}     // mislukt: over 10 s opnieuw proberen
 }
@@ -598,6 +734,7 @@ function navUpdate(){
     if(dt>0&&dt<15&&curLoc.d<60){const k=Math.exp(-dt/300);paceA=paceA*k+dt;paceP=paceP*k+Math.max(0,timeAt(active,curLoc.off)-timeAt(active,paceOff));}}
   paceRoute=active;paceOff=curLoc.off;paceT=nowT;
   const base=remaining(),ratio=paceP>25?Math.min(2,Math.max(.6,paceA/paceP)):1,adj=(ratio-1)*Math.min(base,420)*Math.min(1,paceP/240),rem=Math.max(0,base+adj);
+  lastEtaT=nowT+(rem+(plan.length>1&&rest?rest.pred:0))*1000;
   if($('total'))$('total').textContent=plan.length>1&&rest?'Eindbestemming '+clock(nowT+(rem+rest.pred)*1000)+' · nog '+fmtKm(left+rest.len):'';
   if($('pace'))$('pace').textContent=Math.abs(adj)>=45?'Bijgesteld op je tempo: '+(adj>0?'+':'−')+Math.round(Math.abs(adj)/60)+' min':'';
   if($('sEta')){$('sEta').textContent=clock(Date.now()+rem*1000);$('sMin').textContent=fmtMin(rem);$('sKm').textContent=fmtKm(left);}
@@ -640,7 +777,7 @@ function stopNav(arrived){
   navigating=false;if(wake){try{wake.release();}catch(e){}wake=null;}
   $('banner').style.display='none';$('recenter').style.display='none';$('navTop').style.display='none';$('top').style.display='flex';['mute','speedo','street','alert'].forEach(k=>$(k).style.display='none');map.easeTo({bearing:0,pitch:cfg.view3d?55:0,duration:600});
   if(arrived){const actual=(Date.now()-startT)/1000;
-    if(!cfg.sim){trips.push({n:dest.name,t:startT,p:Math.round(startPred),a:Math.round(actual)});trips=trips.slice(-200);store.set('sluip.trips',trips);}
+    if(!cfg.sim){trips.push({n:dest.name,t:startT,p:Math.round(startPred),a:Math.round(actual)});trips=trips.slice(-200);store.set('sluip.trips',trips);learnBias(startTimes,actual);}
     toast('Aangekomen · '+fmtMin(actual)+' gereden, voorspeld was '+fmtMin(startPred),7000);store.set('sluip.plan',null);}
   saveLearn();clearAll();mapAlerts();gpsChip();
 }
@@ -652,7 +789,8 @@ function checkEvery(){const km=kmLeft();return km>500?300:km>150?120:60;}
 async function recheck(force){
   if(checking||!navigating)return;checking=true;lastCheck=Date.now();
   try{
-    const list=await fetchRoutes(pos,dest,{alts:kmLeft()>500?1:3});if(!navigating||!list.length)return;
+    const ex=Date.now()-extraT>300000;if(ex)extraT=Date.now();      // HERE/Google elke 5 minuten, TomTom elke controle
+    const list=await fetchAll(pos,dest,{alts:kmLeft()>500?1:3,extra:ex});if(!navigating||!list.length)return;
     const best=list[0];
     const scored=list.map(r=>({r,o:overlap(r,active)})).sort((a,b)=>b.o-a.o);
     const cur=scored[0].o>=.85?scored[0].r:null;                 // de huidige route, vers doorgerekend
@@ -687,7 +825,8 @@ document.addEventListener('visibilitychange',async()=>{if(document.hidden)saveLe
 /* ---- instellingen ---- */
 const checks=['auto','voice','traffic','rotate','incidents','cameras','avMotor','avToll','avFerry','avUnpaved','sim'];
 function openSettings(){
-  $('key').value=cfg.key;$('mapStyle').value=cfg.mapStyle;$('th').value=cfg.threshold;$('thV').textContent=cfg.threshold;checks.forEach(k=>$(k).checked=!!cfg[k]);
+  $('key').value=cfg.key;$('hereKey').value=cfg.hereKey;$('googleKey').value=cfg.googleKey;$('mapStyle').value=cfg.mapStyle;
+  $('srcStats').innerHTML=Object.keys(srcBias).filter(k=>Math.abs(srcBias[k]-1)>=.02).map(k=>k+': ritten duren gemiddeld '+Math.round(Math.abs(srcBias[k]-1)*100)+'% '+(srcBias[k]>1?'langer':'korter')+' dan voorspeld – de app corrigeert daarvoor').join('<br>');$('th').value=cfg.threshold;$('thV').textContent=cfg.threshold;checks.forEach(k=>$(k).checked=!!cfg[k]);
   const n=Object.keys(learn).length;let err='';
   if(trips.length){const e=trips.reduce((s,t)=>s+Math.abs(t.a-t.p),0)/trips.length;err=' · gemiddeld '+fmtMin(e)+' naast de voorspelling';}
   $('learnStats').innerHTML=Math.round(stats.km)+' km gereden met de app · '+n+' metingen (straat × richting × tijdvak)<br>'+trips.length+' afgeronde ritten'+err;
@@ -695,7 +834,7 @@ function openSettings(){
 }
 $('gear').onclick=openSettings;
 $('th').oninput=()=>$('thV').textContent=$('th').value;
-$('close').onclick=()=>{cfg.key=$('key').value.trim();cfg.mapStyle=$('mapStyle').value;cfg.threshold=+$('th').value;checks.forEach(k=>cfg[k]=$(k).checked);store.set('sluip.cfg',cfg);applyStyle();setTiles();muteIcon();gpsChip();$('modal').style.display='none';};
+$('close').onclick=()=>{cfg.key=$('key').value.trim();cfg.hereKey=$('hereKey').value.trim();cfg.googleKey=$('googleKey').value.trim();cfg.mapStyle=$('mapStyle').value;cfg.threshold=+$('th').value;checks.forEach(k=>cfg[k]=$(k).checked);store.set('sluip.cfg',cfg);applyStyle();setTiles();muteIcon();gpsChip();$('modal').style.display='none';};
 $('exp').onclick=()=>{saveLearn();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({learn,trips,stats})],{type:'application/json'}));a.download='sluip-backup.json';a.click();};
 $('imp').onclick=()=>$('impFile').click();
 $('impFile').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(j.learn){learn=j.learn;trips=j.trips||[];stats=Object.assign({km:0},j.stats);dirty=true;saveLearn();store.set('sluip.trips',trips);toast('Back-up teruggezet');openSettings();}}catch(x){toast('Dit bestand kan niet gelezen worden');}};
