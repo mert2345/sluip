@@ -302,7 +302,7 @@ async function fetchRoutes(from,to,o={}){
   return(j.routes||[]).map(r=>parseRoute(r,o.departAt||Date.now())).sort((a,b)=>a.pred-b.pred);
 }
 async function searchPlaces(q,near){
-  const p=new URLSearchParams({key:cfg.key,limit:'6',language:'nl-NL',typeahead:'true',countrySet:'NL,BE,DE,LU,FR'});
+  const p=new URLSearchParams({key:cfg.key,limit:'8',language:'nl-NL',typeahead:'true'});   // geen landenfilter: heel Europa en Turkije
   if(near){p.set('lat',near.lat);p.set('lon',near.lon);}
   const j=await api('https://api.tomtom.com/search/2/search/'+encodeURIComponent(q)+'.json?'+p);
   return(j.results||[]).map(r=>({name:(r.poi&&r.poi.name)||r.address.freeformAddress,sub:r.address.freeformAddress,lat:r.position.lat,lon:r.position.lon}));
@@ -602,10 +602,13 @@ function stopNav(arrived){
 }
 
 /* ---- elke minuut: alles opnieuw doorrekenen ---- */
+/* op lange ritten minder vaak en lichter herberekenen: een route van 2.500 km elke minuut ophalen kost te veel mobiele data */
+function kmLeft(){return active&&curLoc?(active.len-curLoc.off)/1000:0;}
+function checkEvery(){const km=kmLeft();return km>500?300:km>150?120:60;}
 async function recheck(force){
   if(checking||!navigating)return;checking=true;lastCheck=Date.now();
   try{
-    const list=await fetchRoutes(pos,dest);if(!navigating||!list.length)return;
+    const list=await fetchRoutes(pos,dest,{alts:kmLeft()>500?1:3});if(!navigating||!list.length)return;
     const best=list[0];
     const scored=list.map(r=>({r,o:overlap(r,active)})).sort((a,b)=>b.o-a.o);
     const cur=scored[0].o>=.85?scored[0].r:null;                 // de huidige route, vers doorgerekend
@@ -626,8 +629,8 @@ $('bNo').onclick=()=>{pending=null;$('banner').style.display='none';draw();};
 setInterval(()=>{
   if(navigating){
     if(cfg.sim&&active){simOff=Math.min(active.len,simOff+28);const p=pointAt(active,simOff);onFix({lat:p.lat,lon:p.lon,speed:28,heading:p.brg,acc:5,t:Date.now(),sim:true});}
-    const left=Math.ceil(60-(Date.now()-lastCheck)/1000);
-    if($('chk'))$('chk').textContent=checking?'Routes doorrekenen…':'Volgende controle over '+Math.max(0,left)+' s';
+    const left=Math.ceil(checkEvery()-(Date.now()-lastCheck)/1000);
+    if($('chk'))$('chk').textContent=checking?'Routes doorrekenen…':'Volgende controle over '+(left>90?Math.round(left/60)+' min':Math.max(0,left)+' s');
     if(left<=0&&!checking){recheck(false);applyStyle();}
     refreshAlerts(false);
     if(pending&&Date.now()-pendingT>50000){pending=null;$('banner').style.display='none';draw();}
