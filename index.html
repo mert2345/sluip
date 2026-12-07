@@ -188,7 +188,7 @@ a{color:var(--acc)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='7 dec 23:25';let newVer='';
+const VER='7 dec 23:40';let newVer='';
 const store={
   get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
@@ -617,7 +617,7 @@ map.on('style.load',()=>{            // ook na wisselen tussen dag- en nachtkaar
     ['rest','alts','pending','route'].forEach(id=>map.addSource(id,{type:'geojson',data:fc([])}));
     const lay=(id,src,col,w,o)=>map.addLayer({id,type:'line',source:src,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':col,'line-width':w,'line-opacity':o}});
     const zw=k=>['interpolate',['linear'],['zoom'],9,4*k,14,8*k,18,15*k];
-    lay('rest','rest','#3b6cff',5,.4);lay('altsCase','alts','#1d1140',zw(1.25),.95);lay('alts','alts','#c7a4ff',zw(.85),1);lay('pending','pending','#ff9d00',zw(1),.95);lay('routeCase','route','#ffffff',zw(1.45),1);lay('route','route','#2f5dff',zw(1),1);
+    lay('restCase','rest','#ffffff',zw(1.3),.9);lay('rest','rest','#5b86ff',zw(.9),1);lay('altsCase','alts','#1d1140',zw(1.25),.95);lay('alts','alts','#c7a4ff',zw(.85),1);lay('pending','pending','#ff9d00',zw(1),.95);lay('routeCase','route','#ffffff',zw(1.45),1);lay('route','route','#2f5dff',zw(1),1);
   }
   mapReady=true;setTiles();draw();
   setTimeout(()=>document.querySelectorAll('.maplibregl-compact-show').forEach(e=>e.classList.remove('maplibregl-compact-show')),4000);   // bronvermelding inklappen tot een i-knopje
@@ -794,11 +794,13 @@ let sheetMode='',optCollapsed=false;
 function sheet(html){const el=$('sheet');el.innerHTML=html;sheetMode='';
   /* iPhone tekent een schuifbaar paneel soms niet opnieuw als de inhoud tijdens een veeg wordt vervangen: opnieuw laten opbouwen */
   el.scrollTop=0;el.style.display='none';void el.offsetHeight;el.style.display='';}
-function fitRoute(r,bottom){const b=new maplibregl.LngLatBounds();r.pts.forEach(q=>b.extend([q.lon,q.lat]));map.fitBounds(b,{padding:{top:90,bottom,left:45,right:45},bearing:0,pitch:0});}
+function fitRoute(r,bottom){const b=new maplibregl.LngLatBounds();r.pts.forEach(q=>b.extend([q.lon,q.lat]));if(rest&&plan.length>1)rest.pts.forEach(q=>b.extend([q.lon,q.lat]));     // met tussenstops: de hele rit in beeld
+ map.fitBounds(b,{padding:{top:90,bottom,left:45,right:45},bearing:0,pitch:0});}
 /* routes bekijken vóór het starten: paneel omlaag vegen = klein balkje, kaart toont de gekozen route */
 function showMini(){
   const r=options[sel];
   sheet('<div class="grab" id="grab"></div><div class="row"><div style="flex:2"><b style="font-size:22px">'+fmtMin(r.pred)+'</b> <span class="mut sm">'+fmtKm(r.len)+' · aankomst '+clock(Date.now()+r.pred*1000)+'</span>'+
+    (plan.length>1&&rest?'<div class="sm">Hele rit: <b>'+fmtMin(r.pred+rest.pred)+'</b> · '+fmtKm(r.len+rest.len)+' <span class="mut">(lichtblauw = na de eerste tussenstop)</span></div>':'')+
     '<div class="sm mut">'+(options.length>1?'Tik op een paarse route om te wisselen · ':'')+'veeg omhoog voor alle opties</div></div><button class="pri" id="go">Start</button></div>');
   sheetMode='options';$('go').onclick=startNav;$('grab').onclick=()=>{optCollapsed=false;showOptions();fitRoute(options[sel],340);};
   fitRoute(r,170);
