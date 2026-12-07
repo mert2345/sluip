@@ -68,6 +68,8 @@ select{font:inherit;color:var(--txt);background:var(--card);border:1px solid var
 .rec{padding:11px 4px;border-bottom:1px solid var(--line)}
 .rec:last-child{border:0}
 .rec small{display:block;color:var(--mut)}
+#ai{position:fixed;z-index:1160;left:0;right:0;bottom:0;display:none;background:var(--bg);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -6px 24px #000b}
+textarea{width:100%;font:inherit;color:var(--txt);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;outline:none;resize:none}
 #pick{position:fixed;z-index:1150;left:0;right:0;bottom:0;display:none;background:var(--bg);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));max-height:70vh;overflow-y:auto;box-shadow:0 -6px 24px #000b}
 .me{width:52px;height:52px;border-radius:50%;background:#2563ff;border:4px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 10px #2563ff38,0 3px 10px #0008}
 .maplibregl-ctrl-bottom-left{bottom:calc(200px + env(safe-area-inset-bottom))}
@@ -106,6 +108,7 @@ a{color:var(--acc)}
     <input id="q" type="text" placeholder="Waar wil je heen?" autocomplete="off" autocorrect="off">
     <div id="res"></div>
   </div>
+  <button class="round" id="aiBtn" aria-label="Vertel je route">✨</button>
   <button class="round" id="gear" aria-label="Instellingen">⚙</button>
 </div>
 
@@ -142,6 +145,9 @@ a{color:var(--acc)}
   <input id="googleKey" type="password" placeholder="Google Routes API-sleutel" style="margin-top:8px">
   <p class="sm mut">Met een extra sleutel vraagt de app dezelfde rit ook daar op en legt de routes naast elkaar. HERE (<a href="https://developer.here.com" target="_blank" rel="noopener">developer.here.com</a>) levert ook de tolkosten. Google (Routes API in <a href="https://console.cloud.google.com" target="_blank" rel="noopener">Google Cloud</a>) vraagt een betaalaccount met creditcard.</p>
   <div id="srcStats" class="sm"></div>
+  <h3>Route vertellen met AI (optioneel)</h3>
+  <input id="aiKey" type="password" placeholder="Claude API-sleutel">
+  <p class="sm mut">Zonder sleutel begrijpt de ✨-knop vaste zinnen zoals "naar X via Y en Z, zonder tolwegen". Met een Claude API-sleutel (<a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>, betaald per gebruik) begrijpt hij ook vrije zinnen. Je zin gaat dan naar Anthropic.</p>
   <h3>Route</h3>
   <label class="t">Wissel pas bij winst van <span><b id="thV"></b> min</span></label>
   <input id="th" type="range" min="1" max="10" step="1" style="width:100%;accent-color:var(--acc)">
@@ -169,18 +175,24 @@ a{color:var(--acc)}
 </div>
 
 <div id="pick"></div>
+<div id="ai">
+  <div class="row" style="margin-bottom:8px"><b>Vertel je route</b><button id="aiX" style="flex:0">✕</button></div>
+  <textarea id="aiTxt" rows="3" placeholder="Bijvoorbeeld: naar Istanbul via München en Belgrado, zonder tolwegen"></textarea>
+  <div class="sm mut" id="aiHint" style="margin:6px 0 10px"></div>
+  <div class="row"><button id="aiMic" style="flex:0 0 auto">🎤 Inspreken</button><button class="pri" id="aiGo">Toon routes</button></div>
+</div>
 <div id="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js"></script>
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='7 dec 22:05';let newVer='';
+const VER='7 dec 22:25';let newVer='';
 const store={
   get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
 };
-let cfg=Object.assign({key:'',threshold:2,auto:false,hereKey:'',googleKey:'',voice:true,traffic:true,rotate:true,mapStyle:'auto',view3d:true,side:true,incidents:true,cameras:true,avMotor:false,avToll:false,avFerry:false,avUnpaved:true,sim:false},store.get('sluip.cfg',{}));
+let cfg=Object.assign({key:'',threshold:2,auto:false,hereKey:'',googleKey:'',aiKey:'',voice:true,traffic:true,rotate:true,mapStyle:'auto',view3d:true,side:true,incidents:true,cameras:true,avMotor:false,avToll:false,avFerry:false,avUnpaved:true,sim:false},store.get('sluip.cfg',{}));
 let learn=store.get('sluip.learn',{});      // cel+richting+tijdvak -> [aantal keer gereden, meters, seconden]
 let trips=store.get('sluip.trips',[]);      // afgeronde ritten: voorspeld vs. werkelijk
 let stats=Object.assign({km:0},store.get('sluip.stats',{}));
@@ -397,13 +409,36 @@ function isDark(lat,lon,date){const d=date||new Date(),N=Math.floor((d-new Date(
 function overlap(a,b){let n=0,hit=0;const step=Math.max(1,Math.floor(a.pts.length/60));for(let i=0;i<a.pts.length;i+=step){n++;if(locate(b,a.pts[i]).d<40)hit++;}return n?hit/n:0;}
 
 async function api(url){const r=await fetch(url);if(!r.ok)throw Object.assign(new Error(r.status===403?'API-sleutel geweigerd – controleer hem bij Instellingen':r.status===429?'Daglimiet van TomTom bereikt':'TomTom gaf fout '+r.status+(r.status>=500?' (storing aan hun kant – probeer het zo nog eens)':'')),{status:r.status});return r.json();}
+/* ---- route vertellen: zin -> bestemming, tussenpunten en wat te vermijden ---- */
+let tripAvoid=[];        // geldt alleen voor de rit die je net verteld hebt
+function parseSimple(t){
+  const x=' '+t.toLowerCase().replace(/\s+/g,' ').trim()+' ',av=[];
+  if(/(zonder|geen|vermijd|niet over)[^,.]*\btol/.test(x))av.push('tollRoads');
+  if(/(zonder|geen|vermijd|niet over)[^,.]*\bsnelweg|binnendoor/.test(x))av.push('motorways');
+  if(/(zonder|geen|vermijd)[^,.]*\b(veer|pont|boot)/.test(x))av.push('ferries');
+  let core=t.replace(/[,.]?\s*(maar\s+|en\s+)?(zonder|geen|vermijd|niet over)\s+[^,.]*/gi,' ').replace(/\bbinnendoor\b/gi,' ').replace(/[.!?]+\s*$/,'').replace(/\s+/g,' ').trim();
+  core=core.replace(/^(ik wil( graag)?|ik moet|breng me|rijd|ga|navigeer|route|graag)\s+/i,'');
+  const m=core.match(/\bnaar\s+(.+?)(?=\s+(?:via|langs)\s+|$)/i),v=core.match(/\b(?:via|langs)\s+(.+?)(?=\s+naar\s+|$)/i);
+  let dest=m?m[1].trim():core.replace(/\b(?:via|langs)\s+.+$/i,'').trim();
+  const via=v?v[1].split(/\s*,\s*|\s+en dan\s+|\s+en daarna\s+|\s+daarna\s+|\s+en\s+/i).map(q=>q.trim()).filter(Boolean):[];
+  return{dest,via,avoid:av};
+}
+async function parseAI(t){
+  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':cfg.aiKey,'anthropic-version':'2023-06-01','content-type':'application/json','anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:400,
+      system:'Je zet een zin over een autorit om naar JSON voor een navigatie-app. Antwoord met alleen JSON, zonder uitleg: {"dest":"eindbestemming als zoekterm (plaats of adres, met land als dat helpt)","via":["tussenpunten in rijvolgorde"],"avoid":[]}. In avoid mogen alleen "tollRoads", "motorways" en "ferries" staan. Gebruik "THUIS" of "WERK" als de gebruiker zijn huis of werk bedoelt. Noemt de gebruiker een land of streek als tussenpunt, kies dan een logische grote stad daar die op de route ligt. Laat via en avoid leeg als ze niet genoemd zijn.',
+      messages:[{role:'user',content:t}]})});
+  if(!r.ok)throw new Error('Claude gaf fout '+r.status);
+  const j=await r.json(),txt=(j.content||[]).map(c=>c.text||'').join(''),m=txt.match(/\{[\s\S]*\}/);if(!m)throw new Error('Claude gaf geen bruikbaar antwoord');
+  const o=JSON.parse(m[0]);return{dest:String(o.dest||''),via:(o.via||[]).map(String).filter(Boolean),avoid:(o.avoid||[]).filter(x=>['tollRoads','motorways','ferries'].includes(x))};
+}
 const SECSETS=[['lanes','speedLimit','toll','tollVignette','country'],['speedLimit','toll','tollVignette','country'],['speedLimit'],[]];let secIdx=0;
 async function fetchRoutes(from,to,o={}){
   const p=new URLSearchParams({key:cfg.key,traffic:'true',routeType:o.type||'fastest',travelMode:'car',maxAlternatives:String(o.alts??5),instructionsType:'text',language:'nl-NL',computeTravelTimeFor:'all'});
   if(o.departAt)p.set('departAt',new Date(o.departAt).toISOString().slice(0,19)+'Z');
   if(from.heading!=null&&from.speed>3&&!o.departAt)p.set('vehicleHeading',String(Math.round(from.heading)%360));
   if(cfg.avMotor)p.append('avoid','motorways');if(cfg.avToll)p.append('avoid','tollRoads');if(cfg.avFerry)p.append('avoid','ferries');if(cfg.avUnpaved)p.append('avoid','unpavedRoads');
-  (o.avoid||[]).forEach(x=>{if(!p.getAll('avoid').includes(x))p.append('avoid',x);});
+  (o.avoid||[]).concat(tripAvoid).forEach(x=>{if(!p.getAll('avoid').includes(x))p.append('avoid',x);});
   const via=(o.via||[]).map(q=>q.lat+','+q.lon+':').join('');if(via)p.set('maxAlternatives','0');   // met tussenpunten geeft TomTom geen alternatieven
   /* extra gegevens (rijstroken, limieten, tol, landen) zijn optioneel: weigert TomTom een soort, dan zonder die soort opnieuw vragen */
   const url='https://api.tomtom.com/routing/1/calculateRoute/'+from.lat+','+from.lon+':'+via+to.lat+','+to.lon+'/json?';let j,idx=secIdx;      // eigen teller per aanvraag: meerdere aanvragen lopen tegelijk
@@ -439,6 +474,7 @@ let toastT;function toast(t,ms=3500){const e=$('toast');e.textContent=t;e.style.
 let saidTxt='',saidT=0;
 function say(t){if(!cfg.voice||!('speechSynthesis'in window))return;if(t===saidTxt&&Date.now()-saidT<90000)return;saidTxt=t;saidT=Date.now();try{const u=new SpeechSynthesisUtterance(t);u.lang='nl-NL';speechSynthesis.speak(u);}catch(e){}}
 
+let aiNote='';
 let favs=store.get('sluip.favs',{}),recents=store.get('sluip.recent',[]),startTimes=null,lastEtaT=0;
 let plan=[],rest=null,restT=0,addingStop=false,destMs=[],legBusy=false;   // plan = tussenstops in volgorde + eindbestemming; dest = het eerstvolgende doel
 let pos=null,dest=null,options=[],sel=0,active=null,navigating=false,follow=true,pending=null,pendingT=0;
@@ -605,7 +641,7 @@ $('q').addEventListener('input',()=>{clearTimeout(qT);const v=$('q').value.trim(
 
 async function chooseDest(d){
   if(!pos){toast(cfg.sim?'Tik eerst op de kaart om je startpunt te kiezen':'Wacht op gps-signaal…');return;}
-  if(addingStop&&plan.length)plan.splice(plan.length-1,0,d);else plan=[d];     // tussenstop komt vóór de eindbestemming
+  if(addingStop&&plan.length)plan.splice(plan.length-1,0,d);else{plan=[d];tripAvoid=[];aiNote='';}     // tussenstop komt vóór de eindbestemming
   addingStop=false;$('q').placeholder='Waar wil je heen?';$('q').value=plan[plan.length-1].name;
   await compute();
 }
@@ -648,6 +684,33 @@ async function previewAlerts(){
   options.forEach(r=>{r.inc=onRoute(r,prevInc);});
   draw();if(sheetMode==='options')showOptions();
 }
+/* ---- ✨ route vertellen ---- */
+$('aiBtn').onclick=()=>{$('ai').style.display='block';$('aiHint').textContent=cfg.aiKey?'Claude begrijpt vrije zinnen.':'Gebruik zinnen als: naar … via … en …, zonder tolwegen / zonder snelwegen.';$('aiTxt').focus();};
+$('aiX').onclick=()=>{$('ai').style.display='none';};
+(function(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition,b=$('aiMic');if(!SR){b.style.display='none';return;}
+  b.onclick=()=>{try{const r=new SR();r.lang='nl-NL';r.interimResults=false;b.textContent='🎤 Luisteren…';
+    r.onresult=e=>{$('aiTxt').value=e.results[0][0].transcript;};r.onend=()=>{b.textContent='🎤 Inspreken';};r.onerror=()=>{b.textContent='🎤 Inspreken';toast('Inspreken lukte niet – gebruik de microfoon op je toetsenbord');};r.start();}catch(e){toast('Inspreken lukt hier niet – gebruik de microfoon op je toetsenbord');}};})();
+$('aiGo').onclick=async()=>{
+  const t=$('aiTxt').value.trim();if(!t)return;
+  if(!pos){toast(cfg.sim?'Tik eerst op de kaart om je startpunt te kiezen':'Wacht op gps-signaal…');return;}
+  if(!cfg.key){openSettings();return;}
+  $('aiGo').textContent='Bezig…';let q;
+  try{
+    if(cfg.aiKey){try{q=await parseAI(t);}catch(e){toast(e.message+' – ik probeer het zonder AI');q=parseSimple(t);}}else q=parseSimple(t);
+    if(!q.dest)throw new Error('Ik zie geen bestemming in je zin. Zeg bijvoorbeeld: naar Antwerpen via Breda');
+    const names=q.via.concat([q.dest]),pts=[];
+    for(const n of names){const k=n.trim().toLowerCase();let f=null;
+      if(/^(thuis|huis|naar huis)$/.test(k))f=favs.home;else if(/^(werk|het werk|mijn werk)$/.test(k))f=favs.work;
+      if(!f&&/^(thuis|huis|werk)$/.test(k))throw new Error('Stel eerst '+(k==='werk'?'Werk':'Thuis')+' in via de knop op het beginscherm');
+      if(!f){const r=await searchPlaces(n,pos);if(!r.length)throw new Error('Ik kan "'+n+'" niet vinden');f=r[0];}
+      pts.push({name:f.name,lat:f.lat,lon:f.lon});}
+    tripAvoid=q.avoid;plan=pts;addingStop=false;
+    const AV={tollRoads:'zonder tolwegen',motorways:'zonder snelwegen',ferries:'zonder veerboten'};
+    aiNote='Begrepen: naar '+pts[pts.length-1].name+(pts.length>1?' via '+pts.slice(0,-1).map(x=>x.name).join(', '):'')+(q.avoid.length?' · '+q.avoid.map(x=>AV[x]).join(', '):'');
+    $('ai').style.display='none';$('q').value=pts[pts.length-1].name;await compute();
+  }catch(e){toast(e.message,6000);}
+  finally{$('aiGo').textContent='Toon routes';}
+};
 function savePlan(){store.set('sluip.plan',{t:Date.now(),plan});}
 
 /* ---- onderpaneel ---- */
@@ -692,6 +755,7 @@ function showOptions(){
   if(optCollapsed)return showMini();
   const fin=plan[plan.length-1],r=options[sel];
   let head='<div class="grab" id="grab"></div><div class="sm mut" style="margin-bottom:8px">Naar '+esc(fin.name)+' · <span style="color:var(--acc)">veeg omlaag om de route te bekijken</span></div>';
+  if(aiNote)head+='<div class="sm" style="margin-bottom:8px;color:var(--acc)">✨ '+esc(aiNote)+'</div>';
   if(plan.length>1)head+=plan.slice(0,-1).map((q,i)=>'<div class="stop"><span>'+(i+1)+'. '+esc(q.name)+'</span><button data-rm="'+i+'" aria-label="Tussenstop verwijderen">✕</button></div>').join('')+
     '<div class="sm" style="margin:6px 0 8px">'+(rest?'Hele rit: <b>'+fmtMin(r.pred+rest.pred)+'</b> rijden · '+fmtKm(r.len+rest.len)+' (zonder pauzes)<br>'+(tollText(sumToll([r,rest]))?'<span style="color:var(--warn)">'+esc(tollText(sumToll([r,rest])))+'</span><br>':''):'')+'<span class="mut">De routes hieronder gaan tot de eerste tussenstop.</span></div>';
   const errs=Object.keys(extraErr).map(k=>k+': '+extraErr[k]).join(' · ');if(errs)head+='<div class="sm" style="color:var(--bad);margin-bottom:6px">'+esc(errs)+'</div>';
@@ -707,7 +771,7 @@ function showOptions(){
   $('go').onclick=startNav;$('fc').onclick=forecast;$('cancel').onclick=()=>{store.set('sluip.plan',null);clearAll();};
   $('addStop').onclick=()=>{addingStop=true;$('q').value='';$('q').placeholder='Zoek een tussenstop…';$('q').focus();toast('Zoek de tussenstop in het zoekveld bovenin');};
 }
-function clearAll(){dest=null;plan=[];rest=null;addingStop=false;options=[];active=null;pending=null;$('q').value='';$('q').placeholder='Waar wil je heen?';draw();idle();}
+function clearAll(){tripAvoid=[];aiNote='';dest=null;plan=[];rest=null;addingStop=false;options=[];active=null;pending=null;$('q').value='';$('q').placeholder='Waar wil je heen?';draw();idle();}
 
 /* ---- vertrektijd voorspellen ---- */
 async function forecast(){
@@ -920,7 +984,7 @@ document.addEventListener('visibilitychange',async()=>{if(document.hidden)saveLe
 /* ---- instellingen ---- */
 const checks=['auto','voice','traffic','rotate','side','incidents','cameras','avMotor','avToll','avFerry','avUnpaved','sim'];
 function openSettings(){
-  $('key').value=cfg.key;$('hereKey').value=cfg.hereKey;$('googleKey').value=cfg.googleKey;$('mapStyle').value=cfg.mapStyle;
+  $('key').value=cfg.key;$('aiKey').value=cfg.aiKey;$('hereKey').value=cfg.hereKey;$('googleKey').value=cfg.googleKey;$('mapStyle').value=cfg.mapStyle;
   $('srcStats').innerHTML=Object.keys(srcBias).filter(k=>Math.abs(srcBias[k]-1)>=.02).map(k=>k+': ritten duren gemiddeld '+Math.round(Math.abs(srcBias[k]-1)*100)+'% '+(srcBias[k]>1?'langer':'korter')+' dan voorspeld – de app corrigeert daarvoor').join('<br>');$('th').value=cfg.threshold;$('thV').textContent=cfg.threshold;checks.forEach(k=>$(k).checked=!!cfg[k]);
   const n=Object.keys(learn).length;let err='';
   if(trips.length){const e=trips.reduce((s,t)=>s+Math.abs(t.a-t.p),0)/trips.length;err=' · gemiddeld '+fmtMin(e)+' naast de voorspelling';}
@@ -929,7 +993,7 @@ function openSettings(){
 }
 $('gear').onclick=openSettings;
 $('th').oninput=()=>$('thV').textContent=$('th').value;
-$('close').onclick=()=>{cfg.key=$('key').value.trim();cfg.hereKey=$('hereKey').value.trim();cfg.googleKey=$('googleKey').value.trim();cfg.mapStyle=$('mapStyle').value;cfg.threshold=+$('th').value;checks.forEach(k=>cfg[k]=$(k).checked);store.set('sluip.cfg',cfg);applyStyle();setTiles();muteIcon();gpsChip();$('modal').style.display='none';};
+$('close').onclick=()=>{cfg.key=$('key').value.trim();cfg.aiKey=$('aiKey').value.trim();cfg.hereKey=$('hereKey').value.trim();cfg.googleKey=$('googleKey').value.trim();cfg.mapStyle=$('mapStyle').value;cfg.threshold=+$('th').value;checks.forEach(k=>cfg[k]=$(k).checked);store.set('sluip.cfg',cfg);applyStyle();setTiles();muteIcon();gpsChip();$('modal').style.display='none';};
 $('exp').onclick=()=>{saveLearn();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({learn,trips,stats})],{type:'application/json'}));a.download='sluip-backup.json';a.click();};
 $('imp').onclick=()=>$('impFile').click();
 $('impFile').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(j.learn){learn=j.learn;trips=j.trips||[];stats=Object.assign({km:0},j.stats);dirty=true;saveLearn();store.set('sluip.trips',trips);toast('Back-up teruggezet');openSettings();}}catch(x){toast('Dit bestand kan niet gelezen worden');}};
