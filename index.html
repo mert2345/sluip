@@ -62,6 +62,8 @@ select{font:inherit;color:var(--txt);background:var(--card);border:1px solid var
 .stop{display:flex;justify-content:space-between;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:5px 5px 5px 12px;margin-bottom:5px;font-size:14px}
 .stop button{padding:4px 11px;border-radius:8px}
 .btns button{padding:12px 6px;font-size:14px}
+.grab{height:24px;display:flex;justify-content:center;align-items:center;margin:-10px 0 2px}
+.grab::before{content:'';width:46px;height:5px;border-radius:3px;background:#5b6780}
 .rec{padding:11px 4px;border-bottom:1px solid var(--line)}
 .rec:last-child{border:0}
 .rec small{display:block;color:var(--mut)}
@@ -575,7 +577,7 @@ async function chooseDest(d){
 async function fetchRest(){rest=null;restT=Date.now();if(plan.length<2)return;
   try{rest=(await fetchRoutes(plan[0],plan[plan.length-1],{alts:0,via:plan.slice(1,-1)}))[0]||null;}catch(e){}}
 async function compute(){
-  dest=plan[0];sheet('<div class="mut">Routes berekenen…</div>');
+  dest=plan[0];optCollapsed=false;sheet('<div class="mut">Routes berekenen…</div>');
   try{options=await fetchAll(pos,dest);sel=0;if(!options.length)throw new Error('Geen route gevonden');
     await fetchRest();draw();
     const b=new maplibregl.LngLatBounds();options.forEach(r=>r.pts.forEach(q=>b.extend([q.lon,q.lat])));if(rest)rest.pts.forEach(q=>b.extend([q.lon,q.lat]));
@@ -585,7 +587,23 @@ async function compute(){
 function savePlan(){store.set('sluip.plan',{t:Date.now(),plan});}
 
 /* ---- onderpaneel ---- */
-function sheet(html){$('sheet').innerHTML=html;}
+let sheetMode='',optCollapsed=false;
+function sheet(html){$('sheet').innerHTML=html;sheetMode='';}
+function fitRoute(r,bottom){const b=new maplibregl.LngLatBounds();r.pts.forEach(q=>b.extend([q.lon,q.lat]));map.fitBounds(b,{padding:{top:90,bottom,left:45,right:45},bearing:0,pitch:0});}
+/* routes bekijken vóór het starten: paneel omlaag vegen = klein balkje, kaart toont de gekozen route */
+function showMini(){
+  const r=options[sel];
+  sheet('<div class="grab" id="grab"></div><div class="row"><div style="flex:2"><b style="font-size:22px">'+fmtMin(r.pred)+'</b> <span class="mut sm">'+fmtKm(r.len)+' · aankomst '+clock(Date.now()+r.pred*1000)+'</span>'+
+    '<div class="sm mut">'+(options.length>1?'Tik op een grijze route om te wisselen · ':'')+'veeg omhoog voor alle opties</div></div><button class="pri" id="go">Start</button></div>');
+  sheetMode='options';$('go').onclick=startNav;$('grab').onclick=()=>{optCollapsed=false;showOptions();fitRoute(options[sel],340);};
+  fitRoute(r,170);
+}
+(function(){const sh=$('sheet');let ty=null,top0=0;
+  sh.addEventListener('touchstart',e=>{ty=e.touches[0].clientY;top0=sh.scrollTop;},{passive:true});
+  sh.addEventListener('touchend',e=>{if(ty==null||sheetMode!=='options')return;const dy=e.changedTouches[0].clientY-ty;ty=null;
+    if(dy>45&&top0<=0&&!optCollapsed){optCollapsed=true;showOptions();}
+    else if(dy<-35&&optCollapsed){optCollapsed=false;showOptions();fitRoute(options[sel],340);}},{passive:true});
+})();
 function idle(){
   const sp=store.get('sluip.plan',null),ok=sp&&sp.plan&&sp.plan.length&&Date.now()-sp.t<2592e5,n=ok?sp.plan.length:0;   // onderbroken rit, tot 3 dagen terug
   sheet('<b>Sluip</b><div class="mut sm">Zoek een bestemming. Tijdens het rijden leert de app hoe druk elke straat op elk tijdstip is'+(stats.km>1?' – tot nu toe '+Math.round(stats.km)+' km geleerd.':'.')+'</div>'+
@@ -603,14 +621,16 @@ function optHtml(r,i){
     '<div class="mut">'+src+(r.delay>60?' (+'+fmtMin(r.delay)+' file)':'')+' · '+(r.known>.01?Math.round(r.known*100)+'% bekend terrein':'nog niets geleerd')+'</div>'+
     (r.side?'<div class="mut">Kortste weg over kleinere straten</div>':'')+(r.src!=='TomTom'?'<div class="mut">Route van '+r.src+': zonder rijstroken en snelheidsborden</div>':'')+(tl?'<div style="color:var(--warn)">'+esc(tl)+'</div>':'')+'</div></div>';}
 function showOptions(){
+  if(optCollapsed)return showMini();
   const fin=plan[plan.length-1],r=options[sel];
-  let head='<div class="sm mut" style="margin-bottom:8px">Naar '+esc(fin.name)+'</div>';
+  let head='<div class="grab" id="grab"></div><div class="sm mut" style="margin-bottom:8px">Naar '+esc(fin.name)+' · <span style="color:var(--acc)">veeg omlaag om de route te bekijken</span></div>';
   if(plan.length>1)head+=plan.slice(0,-1).map((q,i)=>'<div class="stop"><span>'+(i+1)+'. '+esc(q.name)+'</span><button data-rm="'+i+'" aria-label="Tussenstop verwijderen">✕</button></div>').join('')+
     '<div class="sm" style="margin:6px 0 8px">'+(rest?'Hele rit: <b>'+fmtMin(r.pred+rest.pred)+'</b> rijden · '+fmtKm(r.len+rest.len)+' (zonder pauzes)<br>'+(tollText(sumToll([r,rest]))?'<span style="color:var(--warn)">'+esc(tollText(sumToll([r,rest])))+'</span><br>':''):'')+'<span class="mut">De routes hieronder gaan tot de eerste tussenstop.</span></div>';
   const errs=Object.keys(extraErr).map(k=>k+': '+extraErr[k]).join(' · ');if(errs)head+='<div class="sm" style="color:var(--bad);margin-bottom:6px">'+esc(errs)+'</div>';
   sheet(head+options.map(optHtml).join('')+
     '<div class="row btns"><button class="pri" id="go">Start</button><button id="addStop">+ Tussenstop</button><button id="fc">Vertrektijd</button><button id="cancel" style="flex:0">✕</button></div>'+
     '<div class="row btns" style="margin-top:8px"><button id="fuel">⛽ Tanken</button><button id="ev">🔌 Laden</button><button id="svHome">☆ Thuis</button><button id="svWork">☆ Werk</button></div>');
+  sheetMode='options';$('grab').onclick=()=>{optCollapsed=true;showOptions();};
   $('fuel').onclick=()=>findStations('fuel');$('ev').onclick=()=>findStations('ev');
   [['svHome','home','Thuis'],['svWork','work','Werk']].forEach(q=>$(q[0]).onclick=()=>{favs[q[1]]={name:fin.name,lat:fin.lat,lon:fin.lon};store.set('sluip.favs',favs);toast(fin.name+' opgeslagen als '+q[2]);});
   document.querySelectorAll('.opt').forEach(e=>e.onclick=()=>{sel=+e.dataset.i;draw();showOptions();});
@@ -656,7 +676,7 @@ function laneHtml(sec){return sec.lanes.map(l=>{const on=!!l.follow;let inner=''
 /* ---- navigeren ---- */
 let said={},iconKey='',laneKey=null,paceRoute=null,paceOff=0,paceT=0,paceA=0,paceP=0;
 async function startNav(){
-  active=options[sel];navigating=true;follow=true;pending=null;offCount=0;said={};simOff=0;iconKey='';laneKey=null;
+  optCollapsed=false;active=options[sel];navigating=true;follow=true;pending=null;offCount=0;said={};simOff=0;iconKey='';laneKey=null;
   const fin=plan[plan.length-1];recents=[{name:fin.name,lat:fin.lat,lon:fin.lon}].concat(recents.filter(q=>q.name!==fin.name)).slice(0,6);store.set('sluip.recent',recents);
   startTimes=Object.assign({},active.times);extraT=Date.now();
   savePlan();startT=Date.now();startPred=active.pred;lastCheck=Date.now();paceRoute=null;paceT=0;paceA=0;paceP=0;
