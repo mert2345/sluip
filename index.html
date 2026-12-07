@@ -471,6 +471,13 @@ function tuneStyle(){
     P('highway_major_casing','line-color','#0c1118');P('highway_major_inner','line-color','#93a6cc');P('highway_major_subtle','line-color','#93a6cc');
     P('highway_motorway_casing','line-color','#0c1118');P('highway_motorway_inner','line-color','#e0a245');P('highway_motorway_subtle','line-color','#e0a245');
   }
+  /* landsgrenzen: dikke gekleurde lijn met een zachte gloed eromheen, en opvallende landnamen */
+  const bc=dark?'#ff6fae':'#c2185b',bw=k=>['interpolate',['linear'],['zoom'],3,1.5*k,6,3*k,10,5*k,16,8*k];
+  map.getStyle().layers.forEach(l=>{const id=l.id;
+    if(l.type==='line'&&l['source-layer']==='boundary'&&/boundary_2|boundary_country/.test(id)){
+      if(!map.getLayer('borderGlow'))try{map.addLayer({id:'borderGlow',type:'line',source:l.source,'source-layer':'boundary',filter:['all',['==',['get','admin_level'],2],['!=',['get','maritime'],1]],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':bc,'line-opacity':.22,'line-width':bw(3.2)}},id);}catch(e){}
+      P(id,'line-color',bc);P(id,'line-width',bw(1));P(id,'line-opacity',1);P(id,'line-blur',0);}
+    if(l.type==='symbol'&&/country/.test(id)&&(l.layout||{})['text-size']!=null){P(id,'text-color',dark?'#ffd0e4':'#7a0f3a');P(id,'text-halo-color',dark?'#0a0e15':'#ffffff');P(id,'text-halo-width',2);}});
   if(!has3d&&!map.getLayer('b3d')&&map.getSource('openmaptiles'))
     map.addLayer({id:'b3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:14,layout:{visibility:cfg.view3d?'visible':'none'},
       paint:{'fill-extrusion-color':dark?'#2c3649':'#d9d3cb','fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.4}},firstSym||undefined);
