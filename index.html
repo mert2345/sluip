@@ -194,7 +194,7 @@ a{color:var(--acc)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='8 dec 01:10';let newVer='';
+const VER='8 dec 17:20';let newVer='';
 /* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
 const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
 const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
@@ -441,7 +441,7 @@ function secsOnRoute(route,secs){const out=[];(secs||[]).forEach(q=>{const a=loc
 let myRep=store.get('sluip.rep',[]);
 function ownReports(){const now=Date.now();myRep=myRep.filter(r=>r.cat==='flex'||now-r.t<(r.cat==='mob'||r.cat==='pol'?7776e6:108e5));      // flexflitser verloopt nooit: alleen met de hand weg te halen
   return myRep.map(r=>({id:'m'+r.t,cat:r.cat,lat:r.lat,lon:r.lon,brg:r.brg,txt:'',own:true,old:r.cat!=='flex'&&now-r.t>108e5}));}
-function addReport(cat,p){myRep.push({cat,lat:+p.lat.toFixed(5),lon:+p.lon.toFixed(5),brg:p.heading!=null?Math.round(p.heading):null,t:Date.now()});myRep=myRep.slice(-300);store.set('sluip.rep',myRep);}
+function addReport(cat,p,opp){myRep.push({cat,lat:+p.lat.toFixed(5),lon:+p.lon.toFixed(5),brg:p.heading!=null?Math.round((p.heading+(opp?180:0))%360):null,opp:opp?1:0,t:Date.now()});myRep=myRep.slice(-300);store.set('sluip.rep',myRep);}
 /* alleen meldingen die op de route liggen (en in jouw rijrichting), met de afstand langs de route */
 function onRoute(route,items){const out=[];items.forEach(it=>{const l=locate(route,it);if(l.d>(it.cat==='cam'?30:it.own?60:40))return;
   if(it.brg!=null){const rb=bearing(route.pts[l.i],route.pts[l.i+1]||route.pts[l.i]),df=Math.abs(((it.brg-rb+540)%360)-180);if(df>70)return;}
@@ -989,13 +989,16 @@ function drawOwn(){ownMs.forEach(m=>m.remove());ownMs=[];
   ownReports().forEach(r=>{const el=mkEl('<div class="haz cam own">'+CAT[r.cat][1]+'</div>');el.onclick=e=>{e.stopPropagation();manageReports();};
     ownMs.push(new maplibregl.Marker({element:el}).setLngLat([r.lon,r.lat]).addTo(map));});}
 function manageReports(){
-  const list=myRep.slice().sort((a,b)=>b.t-a.t).map(r=>({t:r.t,html:CAT[r.cat][1]+' '+CAT[r.cat][0]+'<small>gemeld op '+new Date(r.t).toLocaleDateString('nl-NL',{day:'numeric',month:'short'})+' om '+clock(r.t)+(r.cat==='flex'?' · blijft staan tot je hem weghaalt':'')+' · tik om weg te halen</small>'}));
+  const list=myRep.slice().sort((a,b)=>b.t-a.t).map(r=>({t:r.t,html:CAT[r.cat][1]+' '+CAT[r.cat][0]+'<small>gemeld op '+new Date(r.t).toLocaleDateString('nl-NL',{day:'numeric',month:'short'})+' om '+clock(r.t)+(r.brg!=null?(r.opp?' · overkant':' · mijn weg'):'')+(r.cat==='flex'?' · blijft staan tot je hem weghaalt':'')+' · tik om weg te halen</small>'}));
   pick('Mijn meldingen',list,it=>{myRep=myRep.filter(r=>r.t!==it.t);store.set('sluip.rep',myRep);toast('Melding weggehaald');drawOwn();mapAlerts();if(myRep.length)manageReports();});
 }
 /* ---- zelf melden: legt de melding vast op je huidige positie en rijrichting ---- */
-$('rep').onclick=()=>{if(!pos)return;const here={lat:pos.lat,lon:pos.lon,heading:pos.heading};
+$('rep').onclick=()=>{if(!pos)return;const here={lat:pos.lat,lon:pos.lon,heading:pos.heading!=null?pos.heading:(active&&curLoc&&curLoc.d<60?pointAt(active,curLoc.off+12).brg:null)};
   pick('Wat wil je melden?',[{k:'flex',html:'📹 Flexflitser <small style="display:inline;color:var(--mut)">(blijft staan)</small>'},{k:'mob',html:'🚓 Mobiele flitser'},{k:'pol',html:'👮 Politie'},{k:1,html:'💥 Ongeluk'},{k:3,html:'⚠️ Gevaar of voorwerp op de weg'},{k:9,html:'🚧 Wegwerkzaamheden'},{k:'wis',html:'🗂 Mijn meldingen bekijken of weghalen ('+myRep.length+')'}],
-    it=>{if(it.k==='wis'){manageReports();return;}addReport(it.k,here);say('Gemeld.');toast(CAT[it.k][0]+' gemeld op deze plek'+(it.k==='flex'?' – blijft staan tot je hem weghaalt':''));drawOwn();mapAlerts();});};
+    it=>{if(it.k==='wis'){manageReports();return;}
+      /* tweede vraag: staat het aan jouw kant van de weg of aan de overkant (tegemoetkomend verkeer)? */
+      setTimeout(()=>pick('Waar staat het?',[{o:0,html:'⬆️ Op mijn weg <small>geldt voor mijn rijrichting</small>'},{o:1,html:'⬇️ Aan de overkant <small>geldt voor de tegenovergestelde rijrichting</small>'}],
+        w=>{addReport(it.k,here,w.o);say('Gemeld.');toast(CAT[it.k][0]+' gemeld '+(w.o?'aan de overkant':'op jouw weg')+(it.k==='flex'?' – blijft staan tot je hem weghaalt':''));drawOwn();mapAlerts();}),80);});};
 /* ---- keuzelijst, tanken/laden, aankomsttijd delen ---- */
 function pick(title,items,onSel){
   const el=$('pick');el.innerHTML='<div class="row" style="margin-bottom:6px"><b>'+esc(title)+'</b><button id="pickX" style="flex:0">✕</button></div>'+
