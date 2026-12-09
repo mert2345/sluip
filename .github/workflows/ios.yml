@@ -51,6 +51,16 @@ jobs:
           $PB -c "Add :UIBackgroundModes:0 string location" $PLIST || true
           $PB -c "Add :UIBackgroundModes:1 string audio" $PLIST || true
           $PB -c "Print" $PLIST | head -60
+      - name: Live Activity toevoegen (vergrendelscherm en CarPlay-dashboard)
+        run: |
+          ruby -e "require 'xcodeproj'" 2>/dev/null || gem install xcodeproj --user-install --no-document
+          ruby native/add_widget.rb
+          SB=ios/App/App/Base.lproj/Main.storyboard
+          grep -q 'CAPBridgeViewController' $SB || { echo "::error::CAPBridgeViewController niet gevonden in het storyboard"; exit 1; }
+          sed -i '' -e '/CAPBridgeViewController/s/customModule="Capacitor"/customModule="App" customModuleProvider="target"/' -e 's/customClass="CAPBridgeViewController"/customClass="SluipViewController"/' $SB
+          grep -n 'SluipViewController' $SB
+          /usr/libexec/PlistBuddy -c "Add :NSSupportsLiveActivities bool true" ios/App/App/Info.plist || true
+          xcodebuild -list -project ios/App/App.xcodeproj
       - name: Projectsoort bepalen
         id: proj
         run: |
@@ -79,7 +89,7 @@ jobs:
           xcodebuild ${{ steps.proj.outputs.arg }} -scheme App -configuration Release -destination 'generic/platform=iOS' \
             -archivePath build/Sluip.xcarchive archive \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} MARKETING_VERSION=1.0.${{ github.run_number }} | tail -40
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} MARKETING_VERSION=1.0.${{ github.run_number }} 2>&1 | tee build.log | tail -40 || { echo '---- fouten ----'; grep -E 'error:|error |BUILD FAILED|ARCHIVE FAILED' build.log | sort -u | head -60; exit 1; }
           # Ondertekenen gebeurt pas bij het exporteren, met een distributiecertificaat van Apple: daarvoor is geen geregistreerd toestel nodig
       - name: Ondertekenen en uploaden naar TestFlight
         if: env.ASC_KEY_P8 != ''
@@ -97,7 +107,7 @@ jobs:
           </dict></plist>
           EOF
           xcodebuild -exportArchive -archivePath build/Sluip.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath build/export \
-            -allowProvisioningUpdates -authenticationKeyPath ~/keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -40
+            -allowProvisioningUpdates -authenticationKeyPath ~/keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee export.log | tail -40 || { echo "---- fouten ----"; grep -iE "error" export.log | sort -u | head -40; exit 1; }
       - name: Sleutel opruimen
         if: always()
         run: rm -rf ~/keys
