@@ -117,7 +117,7 @@ jobs:
           mkdir -p shots
           # app kort starten (wekt de simulator) en weer afsluiten, zodat de CarPlay-proef zonder open iPhone-app begint
           xcrun simctl launch "$DEV" nl.mertakay.sluip; sleep 20; xcrun simctl terminate "$DEV" nl.mertakay.sluip || true; sleep 3
-          xcrun simctl spawn "$DEV" log show --last 2m --predicate 'eventMessage CONTAINS "SLUIPTEST"' --style compact 2>/dev/null | grep -v "log run" | tail -12 || true
+          xcrun simctl spawn "$DEV" log show --last 4m --predicate 'eventMessage CONTAINS "SLUIPTEST"' --style compact 2>/dev/null | grep -v "log run" | tail -12 || true
           # CarPlay-scherm van de simulator openen en vastleggen
           open -a Simulator --args -CurrentDeviceUDID "$DEV"; sleep 20
           osascript -e 'tell application "Simulator" to activate' || true
@@ -134,8 +134,8 @@ jobs:
           osascript -e 'tell application "Simulator" to activate' || true; sleep 2
           cliclick c:760,330 || true; sleep 2; cliclick c:518,262 || true; sleep 5      # eerste klik maakt het venster actief
           cliclick c:150,700 || true; sleep 1; cliclick c:760,330 || true; sleep 1; cliclick c:518,262 || true    # nog een poging als de eerste niet aankwam
-          for n in 1 2 3 4 5 6 7 8 9; do sleep 7; screencapture -x shots/car$n.png || true; done
-          xcrun simctl spawn "$DEV" log show --last 2m --predicate 'eventMessage CONTAINS "SLUIPTEST"' --style compact 2>/dev/null | grep -v "log run" | tail -12 || true
+          for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do sleep 7; screencapture -x shots/car$n.png || true; done
+          xcrun simctl spawn "$DEV" log show --last 4m --predicate 'eventMessage CONTAINS "SLUIPTEST"' --style compact 2>/dev/null | grep -v "log run" | tail -12 || true
           # daarna de app ook op de iPhone openen: de webweergave verhuist naar het iPhone-scherm
           xcrun simctl launch "$DEV" nl.mertakay.sluip; sleep 12
           xcrun simctl io "$DEV" screenshot shots/iphone.png; screencapture -x shots/screen5.png || true
