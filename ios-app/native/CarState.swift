@@ -19,6 +19,7 @@ final class CarState {
     var onChange: (() -> Void)?
     // Rijstroken ("0;0/90>90": per strook de richtingen, na > de te volgen richting), meldingen op de kaart, routekeuze en waarschuwingen
     var lanes = ""
+    var flowKey = ""
     var marks: [(String, CLLocationCoordinate2D)] = []
     var marksVersion = 0
     var preview = false

@@ -41,6 +41,7 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
         let car = CarState.shared
         car.places = pairs(call)
         car.webReady = call.getBool("ready") ?? true
+        car.flowKey = call.getString("flow") ?? ""
         car.changed()
         call.resolve()
     }

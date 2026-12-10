@@ -24,6 +24,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
     let me = MLNPointAnnotation()
     var meAdded = false
     var shownMarks = -1
+    var shownFlow = ""
     var markItems: [SluipMark] = []
 
     static func styleURL(dark: Bool) -> URL {
@@ -89,6 +90,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         }
         styleReady = true
         shownRoute = -1
+        shownFlow = ""
         update(state: CarState.shared)
     }
 
@@ -116,11 +118,16 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         let id = "me"
         if let v = mapView.dequeueReusableAnnotationView(withIdentifier: id) { return v }
         let v = MLNAnnotationView(reuseIdentifier: id)
-        v.frame = CGRect(x: 0, y: 0, width: 28, height: 28)
-        v.layer.cornerRadius = 14
-        v.layer.borderWidth = 4
+        v.frame = CGRect(x: 0, y: 0, width: 34, height: 34)
+        v.layer.cornerRadius = 17
+        v.layer.borderWidth = 3
         v.layer.borderColor = UIColor.white.cgColor
         v.backgroundColor = sluipAmber
+        let arrow = UIImageView(image: UIImage(systemName: "location.north.fill"))
+        arrow.tintColor = UIColor(red: 0.11, green: 0.07, blue: 0, alpha: 1)
+        arrow.contentMode = .scaleAspectFit
+        arrow.frame = v.bounds.insetBy(dx: 8, dy: 8)
+        v.addSubview(arrow)
         return v
     }
 
@@ -142,6 +149,20 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
                 map.setVisibleCoordinates(&coords, count: UInt(coords.count),
                                           edgePadding: UIEdgeInsets(top: safe.top + 24, left: safe.left + 24, bottom: safe.bottom + 24, right: safe.right + 24),
                                           animated: true)
+            }
+        }
+        // Verkeerskleuren (groen/oranje/rood) op de wegen, net als in de app
+        if styleReady, shownFlow != s.flowKey, let style = map.style {
+            shownFlow = s.flowKey
+            if let old = style.layer(withIdentifier: "sluip-verkeer") { style.removeLayer(old) }
+            if let old = style.source(withIdentifier: "sluip-verkeer") { style.removeSource(old) }
+            if !s.flowKey.isEmpty, let key = s.flowKey.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
+                let src = MLNRasterTileSource(identifier: "sluip-verkeer",
+                                              tileURLTemplates: ["https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=" + key],
+                                              options: [.tileSize: 256])
+                style.addSource(src)
+                let layer = MLNRasterStyleLayer(identifier: "sluip-verkeer", source: src)
+                if let route = style.layer(withIdentifier: "sluip-route-rand") { style.insertLayer(layer, below: route) } else { style.addLayer(layer) }
             }
         }
         if shownMarks != s.marksVersion {
@@ -231,6 +252,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         mapTemplate = template
         template.mapDelegate = self
         template.automaticallyHidesNavigationBar = false
+        template.guidanceBackgroundColor = UIColor(red: 0.06, green: 0.08, blue: 0.09, alpha: 1)
+        template.tripEstimateStyle = .dark
         func button(_ symbol: String, _ action: @escaping () -> Void) -> CPMapButton {
             let b = CPMapButton { _ in action() }
             b.image = UIImage(systemName: symbol)
@@ -490,7 +513,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
             if key != lastKey {
                 let m = CPManeuver()
                 m.instructionVariants = [s.text]
-                m.symbolImage = UIImage(systemName: s.symbol)
+                m.symbolImage = UIImage(systemName: s.symbol)?.withTintColor(sluipAmber, renderingMode: .alwaysOriginal)
                 m.initialTravelEstimates = toTurn
                 if #available(iOS 18.0, *) {
                     if let g = laneGuidance(s.lanes) {
