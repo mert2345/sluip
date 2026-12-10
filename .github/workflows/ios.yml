@@ -111,8 +111,9 @@ jobs:
           xcrun simctl privacy "$DEV" grant location-always nl.mertakay.sluip || true
           xcrun simctl location "$DEV" set 52.0705,4.3007 || true
           xcrun simctl launch "$DEV" nl.mertakay.sluip
-          sleep 25
+          sleep 45
           mkdir -p shots; xcrun simctl io "$DEV" screenshot shots/iphone.png
+          xcrun simctl spawn "$DEV" log show --last 2m --predicate 'eventMessage CONTAINS "SLUIPTEST"' --style compact 2>/dev/null | tail -5 || true
           # CarPlay-scherm van de simulator openen en vastleggen
           open -a Simulator --args -CurrentDeviceUDID "$DEV"; sleep 20
           osascript -e 'tell application "Simulator" to activate' || true
