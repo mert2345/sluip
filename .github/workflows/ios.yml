@@ -70,10 +70,12 @@ jobs:
           c=m.setdefault('UISceneConfigurations',{})
           # het iPhone-scherm van Capacitor zelf laten staan; alleen als het ontbreekt een eigen aanmelden
           c.setdefault('UIWindowSceneSessionRoleApplication',[{'UISceneConfigurationName':'Phone','UISceneDelegateClassName':'$(PRODUCT_MODULE_NAME).PhoneSceneDelegate','UISceneStoryboardFile':'Main'}])
-          c['CPTemplateApplicationSceneSessionRoleApplication']=[{'UISceneClassName':'CPTemplateApplicationScene','UISceneConfigurationName':'CarPlay','UISceneDelegateClassName':'$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate'}]
+          c['CPTemplateApplicationSceneSessionRoleApplication']=[{'UISceneClassName':'CPTemplateApplicationScene','UISceneConfigurationName':'Default Configuration','UISceneDelegateClassName':'$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate'}]
           plistlib.dump(d,open(p,'wb'))
+          # dezelfde naam als het iPhone-scherm: de AppDelegate van Capacitor vraagt elk scherm op onder de naam 'Default Configuration'
           print('Schermen aangemeld:',list(d['UIApplicationSceneManifest']['UISceneConfigurations']))
           PY
+          grep -n -A4 'configurationForConnecting' ios/App/App/AppDelegate.swift || echo 'AppDelegate kiest zelf geen schermconfiguratie'
           xcodebuild -list -project ios/App/App.xcodeproj
       - name: Projectsoort bepalen
         id: proj
