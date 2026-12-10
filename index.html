@@ -244,6 +244,7 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
   <p class="sm mut">Met een extra sleutel vraagt de app dezelfde rit ook daar op en legt de routes naast elkaar. HERE (<a href="https://developer.here.com" target="_blank" rel="noopener">developer.here.com</a>) levert ook de tolkosten. Google (Routes API in <a href="https://console.cloud.google.com" target="_blank" rel="noopener">Google Cloud</a>) vraagt een betaalaccount met creditcard.</p>
   <div id="srcStats" class="sm"></div>
   <div id="srcDiag" class="sm mut"></div>
+  <div id="ttUse" class="sm mut"></div>
   <h3>Route vertellen met AI (optioneel)</h3>
   <input id="aiKey" type="password" placeholder="Claude API-sleutel">
   <p class="sm mut">Zonder sleutel begrijpt de AI-knop vaste zinnen zoals "naar X via Y en Z, zonder tolwegen". Met een Claude API-sleutel (<a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>, betaald per gebruik) begrijpt hij ook vrije zinnen. Je zin gaat dan naar Anthropic.</p>
@@ -289,7 +290,7 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='10 dec 20:30';let newVer='';
+const VER='11 dec 00:10';let newVer='';
 /* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
 const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
 const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
@@ -560,7 +561,16 @@ function isDark(lat,lon,date){const d=date||new Date(),N=Math.floor((d-new Date(
 /* welk deel van route a loopt over route b (0..1) */
 function overlap(a,b){let n=0,hit=0;const step=Math.max(1,Math.floor(a.pts.length/60));for(let i=0;i<a.pts.length;i+=step){n++;if(locate(b,a.pts[i]).d<40)hit++;}return n?hit/n:0;}
 
-async function api(url){const r=await fetch(url);if(!r.ok)throw Object.assign(new Error(r.status===403?'API-sleutel geweigerd – controleer hem bij Instellingen':r.status===429?'Daglimiet van TomTom bereikt':'TomTom gaf fout '+r.status+(r.status>=500?' (storing aan hun kant – probeer het zo nog eens)':'')),{status:r.status});return r.json();}
+/* TomTom-teller: gratis zijn per dag 2.500 aanvragen (routes, zoeken, verkeersmeldingen) en 50.000 kaarttegels; de teller begint om middernacht UTC opnieuw.
+   De telling is die van dit toestel; het echte verbruik staat in je TomTom-account. */
+const TT_LIM={n:2500,t:50000};let ttUse=store.get('sluip.tt',{d:'',n:0,t:0,w:0});
+function ttDay(){const d=new Date().toISOString().slice(0,10);if(ttUse.d!==d)ttUse={d,n:0,t:0,w:0};return ttUse;}
+function ttCount(kind){const u=ttDay();u[kind]++;if(kind==='n'||u.t%25===0)store.set('sluip.tt',u);if(typeof window!=='undefined'&&window.ttWarn)window.ttWarn();}
+function ttFrac(){const u=ttDay();return Math.max(u.n/TT_LIM.n,u.t/TT_LIM.t);}
+function ttText(){const u=ttDay(),f=x=>x.toLocaleString('nl-NL');return'TomTom vandaag: '+f(u.n)+' van '+f(TT_LIM.n)+' aanvragen · '+f(u.t)+' van '+f(TT_LIM.t)+' kaarttegels (gratis daglimiet)';}
+async function api(url){const tom=/api\.tomtom\.com/.test(url);if(tom)ttCount('n');const r=await fetch(url);
+  if(tom&&r.status===403){const b=await r.clone().text().catch(()=>'');if(/limit|quota/i.test(b)){const u=ttDay();u.n=Math.max(u.n,TT_LIM.n);store.set('sluip.tt',u);throw Object.assign(new Error('Gratis daglimiet van TomTom bereikt – morgen werkt het weer'),{status:429});}}
+  if(!r.ok)throw Object.assign(new Error(r.status===403?'API-sleutel geweigerd – controleer hem bij Instellingen':r.status===429?'Daglimiet van TomTom bereikt':'TomTom gaf fout '+r.status+(r.status>=500?' (storing aan hun kant – probeer het zo nog eens)':'')),{status:r.status});return r.json();}
 /* ---- route vertellen: zin -> bestemming, tussenpunten en wat te vermijden ---- */
 let tripAvoid=[],tripType='';        // gelden alleen voor de rit die je net verteld hebt
 function parseSimple(t){
@@ -645,7 +655,7 @@ async function tomtomGuide(r){
   try{const step=Math.max(1,Math.ceil(r.pts.length/1500)),sp=[];for(let i=0;i<r.pts.length;i+=step)sp.push({latitude:r.pts[i].lat,longitude:r.pts[i].lon});
     const a=r.pts[0],b=r.pts[r.pts.length-1];sp.push({latitude:b.lat,longitude:b.lon});
     const q=new URLSearchParams({key:cfg.key,traffic:'true',travelMode:'car',instructionsType:'text',language:'nl-NL'});['lanes','speedLimit'].forEach(x=>q.append('sectionType',x));
-    const res=await fetch('https://api.tomtom.com/routing/1/calculateRoute/'+a.lat+','+a.lon+':'+b.lat+','+b.lon+'/json?'+q,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({supportingPoints:sp})});
+    ttCount('n');const res=await fetch('https://api.tomtom.com/routing/1/calculateRoute/'+a.lat+','+a.lon+':'+b.lat+','+b.lon+'/json?'+q,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({supportingPoints:sp})});
     if(!res.ok)throw new Error('fout '+res.status);const j=await res.json(),g=j.routes&&j.routes[0]&&parseRoute(j.routes[0],r.created);
     if(!g||Math.abs(g.len-r.len)/r.len>.05){r.guide='afwijkend';return false;}
     Object.assign(r,{pts:g.pts,cum:g.cum,len:g.len,ins:g.ins,all:g.all,lanes:g.lanes,limits:g.limits,tt:g.tt,ix:null,guide:'TomTom'});return true;
@@ -704,7 +714,7 @@ const STYLES={light:'https://tiles.openfreemap.org/styles/liberty',dark:'https:/
 function wantStyle(){if(cfg.mapStyle==='auto'){const q=pos||{lat:52.07,lon:4.31};return isDark(q.lat,q.lon)?'dark':'light';}return cfg.mapStyle==='dark'?'dark':'light';}
 let curStyle=wantStyle();
 function applyStyle(){const w=wantStyle();if(w!==curStyle){curStyle=w;mapReady=false;map.setStyle(STYLES[w]);}}
-const map=new maplibregl.Map({container:'map',style:STYLES[curStyle],center:[4.31,52.07],zoom:12,maxPitch:65,attributionControl:false});
+const map=new maplibregl.Map({container:'map',style:STYLES[curStyle],center:[4.31,52.07],zoom:12,maxPitch:65,attributionControl:false,transformRequest:u=>{if(u.indexOf('api.tomtom.com')>=0)ttCount('t');return{url:u};}});
 map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-left');
 let mapReady=false,me=null,camBrg=0,altMs=[];
 const fc=f=>({type:'FeatureCollection',features:f});
@@ -1110,6 +1120,9 @@ async function refreshAlerts(force){
   if(!cfg.incidents)rawInc=[];if(!cfg.cameras)rawCam=[];
   if(jobs.length){await Promise.all(jobs);mapAlerts();}
 }
+window.ttWarn=()=>{const u=ttDay(),f=ttFrac(),lvl=f>=.95?2:f>=.8?1:0;if(lvl<=(u.w||0))return;u.w=lvl;store.set('sluip.tt',u);
+  const m=lvl===2?'Je gratis TomTom-aanvragen voor vandaag zijn bijna op. Sluip zoekt vandaag niet meer vanzelf naar snellere routes; je huidige route blijft werken.':'Je zit op 80 procent van de gratis TomTom-aanvragen van vandaag. Sluip controleert vanaf nu minder vaak.';
+  toast(m,9000);if(navigating)say(m);notify(lvl===2?'TomTom-limiet bijna bereikt':'TomTom: 80% van de gratis daglimiet',m);};
 function routeDiag(){return active?'Route van '+active.src+(active.guide?', begeleiding '+active.guide:'')+' · '+active.lanes.length+' stukken met rijstroken · '+active.limits.length+' met snelheidslimiet · aanvraagniveau '+secIdx:'';}
 function ensureGuide(){const r=active;tomtomGuide(r).then(ok=>{if(ok&&active===r){iconKey='';laneKey=null;draw();mapAlerts();}});}
 function setActive(r){active=r;ensureGuide();simOff=0;offCount=0;pending=null;iconKey='';laneKey=null;$('banner').style.display='none';draw();mapAlerts();}
@@ -1311,19 +1324,37 @@ function stopNav(arrived){liveEnd();
 /* ---- elke minuut: alles opnieuw doorrekenen ---- */
 /* op lange ritten minder vaak en lichter herberekenen: een route van 2.500 km elke minuut ophalen kost te veel mobiele data */
 function kmLeft(){return active&&curLoc?(active.len-curLoc.off)/1000:0;}
-function checkEvery(){const km=kmLeft();return km>500?300:km>150?120:60;}
-async function recheck(force){
+/* spits op werkdagen: 6:30-9:30 en 15:30-19:00 */
+function rushNow(d=new Date()){const g=d.getDay(),m=d.getHours()*60+d.getMinutes();return g>=1&&g<=5&&((m>=390&&m<=570)||(m>=930&&m<=1140));}
+/* hoe vaak controleren: in de spits twee keer zo vaak; bij 80% van de gratis TomTom-limiet half zo vaak, bij 95% niet meer vanzelf */
+function checkEvery(){const km=kmLeft(),f=ttFrac();let s=km>500?300:km>150?120:(rushNow()&&f<.8?30:60);if(f>=.95)s=1e9;else if(f>=.8)s*=2;return s;}
+/* eerstvolgende knelpunt binnen 12 km: een ongeluk, file of afsluiting op je route, of een stuk waar je op dit tijdstip zelf al vaker veel langzamer reed dan TomTom verwacht */
+function hotAhead(){if(!active||!curLoc)return null;const o=curLoc.off;let J=null;
+  alerts.forEach(a=>{if(!a.own&&a.off>o+300&&a.off<o+12000&&([1,6,8].includes(+a.cat)||a.delay>=120)&&(J==null||a.off<J))J=a.off;});
+  const pts=active.pts,cum=active.cum,now=Date.now();let lo=0,hi=cum.length-1;while(lo<hi){const m=(lo+hi)>>1;if(cum[m]<o+300)lo=m+1;else hi=m;}
+  for(let i=lo;i<pts.length-1&&cum[i]<o+12000&&(J==null||cum[i]<J);i++){const len=cum[i+1]-cum[i];if(len<=0)continue;const a=pts[i],b=pts[i+1],ta=timeAt(active,cum[i]),tb=timeAt(active,cum[i+1]),
+      e=learn[cellKey((a.lat+b.lat)/2,(a.lon+b.lon)/2,bearing(a,b),new Date(now+(ta-timeAt(active,o))*1000))];
+    if(e&&e[0]>=2&&e[1]>30&&e[2]>0&&tb>ta){const v=e[1]/e[2],v0=len/(tb-ta);if(v0>8&&v<.5*v0){J=cum[i];break;}}}
+  return J;}
+let hotKey='',hotT=0,checkN=0;
+/* vlak voor de laatste afslag vóór een knelpunt: extra controleren, met een lagere drempel om te wisselen */
+function hotCheck(){if(!navigating||checking||Date.now()-hotT<5000||ttFrac()>=.8)return;hotT=Date.now();const J=hotAhead();if(J==null)return;
+  const o=curLoc.off;let M=o;active.ins.forEach(x=>{if(x.off>o&&x.off<J)M=x.off;});
+  const k=Math.round(J/500)+'|'+Math.round(M/100);if(M-o<=1500&&k!==hotKey&&Date.now()-lastCheck>20000){hotKey=k;recheck(false,true);}}
+async function recheck(force,hot){
   if(checking||!navigating)return;checking=true;lastCheck=Date.now();
   try{
     const ex=Date.now()-extraT>300000;if(ex)extraT=Date.now();      // HERE/Google elke 5 minuten, TomTom elke controle
-    const km=kmLeft(),list=await fetchAll(pos,dest,{alts:km>500?1:km>150?3:5,side:km<=150,extra:ex});if(!navigating||!list.length)return;
+    const rush=rushNow(),light=rush&&!hot&&!force&&(checkN++%2===1);     // in de spits is elke tweede controle een lichte: minder aanvragen
+    const km=kmLeft(),list=await fetchAll(pos,dest,{alts:km>500?1:km>150?3:light?3:5,side:km<=150&&!light,extra:ex});if(!navigating||!list.length)return;
     const best=list[0];
     const scored=list.map(r=>({r,o:overlap(r,active)})).sort((a,b)=>b.o-a.o);
     const cur=scored[0].o>=.85?scored[0].r:null;                 // de huidige route, vers doorgerekend
     if(force||cur===best){setActive(force?best:cur);if(force)say('Route aangepast.');navUpdate();return;}
-    const curRem=cur?cur.pred:remaining(),saving=curRem-best.pred;
+    /* in de spits en bij een knelpunt groeit een file meestal nog: een deel van het verschil in vertraging telt extra mee, en de drempel is lager */
+    const grow=(rush||hot)?.15*Math.max(0,((cur||active).delay||0)-(best.delay||0)):0,curRem=cur?cur.pred:remaining(),saving=curRem-best.pred+grow,need=hot?Math.max(60,cfg.threshold*30):cfg.threshold*60;
     if(cur){const p=pending;setActive(cur);pending=p;}
-    if(saving>=cfg.threshold*60){
+    if(saving>=need){
       if(cfg.auto){setActive(best);say('Snellere route gevonden. '+Math.round(saving/60)+' minuten sneller.');toast('Gewisseld: '+Math.round(saving/60)+' min sneller');}
       else{pending=best;pendingT=Date.now();$('bannerTxt').textContent='Snellere route: '+Math.round(saving/60)+' min sneller (aankomst '+clock(Date.now()+best.pred*1000)+')';$('banner').style.display='block';say('Er is een snellere route. '+Math.round(saving/60)+' minuten sneller.');notify('Snellere route: '+Math.round(saving/60)+' min sneller','Open Sluip om te wisselen · aankomst '+clock(Date.now()+best.pred*1000));draw();}
     }else if(pending){pending=null;$('banner').style.display='none';draw();}
@@ -1338,8 +1369,8 @@ setInterval(()=>{
   if(navigating){
     if(cfg.sim&&active){simOff=Math.min(active.len,simOff+28);const p=pointAt(active,simOff);onFix({lat:p.lat,lon:p.lon,speed:28,heading:p.brg,acc:5,t:Date.now(),sim:true});}
     const left=Math.ceil(checkEvery()-(Date.now()-lastCheck)/1000);
-    if($('chk'))$('chk').textContent=checking?'Routes doorrekenen…':'Volgende controle over '+(left>90?Math.round(left/60)+' min':Math.max(0,left)+' s');
-    if(left<=0&&!checking){recheck(false);applyStyle();}
+    if($('chk'))$('chk').textContent=checking?'Routes doorrekenen…':left>1e6?'Zuinig: TomTom-limiet bijna bereikt':'Volgende controle over '+(left>90?Math.round(left/60)+' min':Math.max(0,left)+' s')+(rushNow()&&ttFrac()<.8?' · spits':'');
+    if(left<=0&&!checking){recheck(false);applyStyle();}else hotCheck();
     refreshAlerts(false);
     if(plan.length>1&&Date.now()-restT>900000&&!legBusy){restT=Date.now();fetchRest().then(draw);}   // rest van de rit elk kwartier verversen
     if(pending&&Date.now()-pendingT>50000){pending=null;$('banner').style.display='none';draw();}
@@ -1352,7 +1383,7 @@ document.addEventListener('visibilitychange',async()=>{if(document.hidden)saveLe
 const checks=['auto','voice','traffic','rotate','side','incidents','cameras','avMotor','avToll','avFerry','avUnpaved','sim'];
 function openSettings(){
   $('key').value=cfg.key;$('aiKey').value=cfg.aiKey;$('hereKey').value=cfg.hereKey;$('googleKey').value=cfg.googleKey;$('mapStyle').value=cfg.mapStyle;
-  $('srcDiag').textContent=routeDiag();$('srcStats').innerHTML=Object.keys(srcBias).filter(k=>Math.abs(srcBias[k]-1)>=.02).map(k=>k+': ritten duren gemiddeld '+Math.round(Math.abs(srcBias[k]-1)*100)+'% '+(srcBias[k]>1?'langer':'korter')+' dan voorspeld – de app corrigeert daarvoor').join('<br>');$('th').value=cfg.threshold;$('thV').textContent=cfg.threshold;checks.forEach(k=>$(k).checked=!!cfg[k]);
+  $('srcDiag').textContent=routeDiag();$('ttUse').textContent=ttText();$('srcStats').innerHTML=Object.keys(srcBias).filter(k=>Math.abs(srcBias[k]-1)>=.02).map(k=>k+': ritten duren gemiddeld '+Math.round(Math.abs(srcBias[k]-1)*100)+'% '+(srcBias[k]>1?'langer':'korter')+' dan voorspeld – de app corrigeert daarvoor').join('<br>');$('th').value=cfg.threshold;$('thV').textContent=cfg.threshold;checks.forEach(k=>$(k).checked=!!cfg[k]);
   const n=Object.keys(learn).length;let err='';
   if(trips.length){const e=trips.reduce((s,t)=>s+Math.abs(t.a-t.p),0)/trips.length;err=' · gemiddeld '+fmtMin(e)+' naast de voorspelling';}
   $('learnStats').innerHTML=Math.round(stats.km)+' km gereden met de app · '+n+' metingen (straat × richting × tijdvak)<br>'+trips.length+' afgeronde ritten'+err;
