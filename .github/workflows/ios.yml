@@ -95,9 +95,25 @@ jobs:
           xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
           xcrun simctl install "$DEV" "$APP"
           xcrun simctl launch "$DEV" nl.mertakay.sluip
-          sleep 40
+          sleep 25
           mkdir -p shots; xcrun simctl io "$DEV" screenshot shots/iphone.png
-          xcrun simctl spawn "$DEV" log show --last 1m --predicate 'process == "App"' --style compact 2>/dev/null | grep -iE "error|fault|scene|capacitor" | tail -30 || true
+          # CarPlay-scherm van de simulator openen en vastleggen
+          open -a Simulator --args -CurrentDeviceUDID "$DEV"; sleep 20
+          osascript -e 'tell application "Simulator" to activate' || true
+          osascript -e 'tell application "System Events" to tell process "Simulator" to get name of every menu item of menu 1 of menu bar item "I/O" of menu bar 1' || true
+          osascript -e 'tell application "System Events" to tell process "Simulator" to click menu item "CarPlay" of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1' || true
+          sleep 15
+          osascript -e 'tell application "System Events" to tell process "Simulator" to get {name, position, size} of every window' | tee shots/windows.txt || true
+          screencapture -x shots/screen1.png || true
+          # op elk vakje van het CarPlay-beginscherm klikken tot Sluip opent; na elke klik een schermafbeelding
+          python3 - <<'PY' || true
+          import subprocess,re,time
+          t=open('shots/windows.txt').read()
+          print(t)
+          nums=[int(x) for x in re.findall(r'-?\d+',t.split('CarPlay')[-1] if 'CarPlay' in t else t)]
+          PY
+          xcrun simctl spawn "$DEV" log show --last 2m --predicate 'process == "App" OR process == "CarPlay" OR eventMessage CONTAINS "sluip"' --style compact 2>/dev/null | grep -iE "carplay|exception|terminating|crash|templateApplication" | tail -40 || true
+          ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | tail -5 || true
           xcrun simctl shutdown "$DEV"
       - uses: actions/upload-artifact@v4
         if: github.ref != 'refs/heads/main'
