@@ -6,7 +6,7 @@ name: iPhone-app bouwen
 on:
   workflow_dispatch:
   push:
-    branches: [main, carplay]
+    branches: [main, carplay, carplay-snelheid]
     paths: ['ios-app/**', '.github/workflows/ios.yml']
 
 jobs:
