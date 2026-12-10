@@ -108,6 +108,8 @@ jobs:
           echo "Simulator: $DEV, app: $APP"
           xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
           xcrun simctl install "$DEV" "$APP"
+          xcrun simctl privacy "$DEV" grant location-always nl.mertakay.sluip || true
+          xcrun simctl location "$DEV" set 52.0705,4.3007 || true
           xcrun simctl launch "$DEV" nl.mertakay.sluip
           sleep 25
           mkdir -p shots; xcrun simctl io "$DEV" screenshot shots/iphone.png
