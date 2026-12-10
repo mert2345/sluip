@@ -88,7 +88,7 @@ jobs:
         if: github.ref != 'refs/heads/main'
         run: |
           set -o pipefail
-          xcodebuild ${{ steps.proj.outputs.arg }} -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build 2>&1 | tee sim.log | tail -15 || { echo '---- fouten ----'; grep -E 'error:|error ' sim.log | sort -u | head -60; exit 1; }
+          xcodebuild ${{ steps.proj.outputs.arg }} -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES AD_HOC_CODE_SIGNING_ALLOWED=YES DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= build 2>&1 | tee sim.log | tail -15 || { echo '---- fouten ----'; grep -E 'error:|error ' sim.log | sort -u | head -60; exit 1; }
           APP=$(find build/sim/Build/Products -maxdepth 2 -name App.app | head -1)
           DEV=$(xcrun simctl list devices available | grep -E 'iPhone 1[5-9]|iPhone Air' | head -1 | grep -oE '[0-9A-F-]{36}')
           echo "Simulator: $DEV, app: $APP"
@@ -105,13 +105,15 @@ jobs:
           sleep 15
           osascript -e 'tell application "System Events" to tell process "Simulator" to get {name, position, size} of every window' | tee shots/windows.txt || true
           screencapture -x shots/screen1.png || true
-          # op elk vakje van het CarPlay-beginscherm klikken tot Sluip opent; na elke klik een schermafbeelding
-          python3 - <<'PY' || true
-          import subprocess,re,time
-          t=open('shots/windows.txt').read()
-          print(t)
-          nums=[int(x) for x in re.findall(r'-?\d+',t.split('CarPlay')[-1] if 'CarPlay' in t else t)]
-          PY
+          brew install cliclick >/dev/null 2>&1 || true
+          codesign -d --entitlements - "$APP" 2>/dev/null | grep -A1 carplay || echo "GEEN carplay-recht in de simulatorbouw"
+          # mogelijke plekken van het Sluip-pictogram proberen: vijfde vakje op pagina 1 bestaat niet, dus naar pagina 2 vegen en het eerste vakje aantikken
+          cliclick dd:780,280 dm:700,280 dm:600,280 dm:500,280 du:480,280 || true; sleep 3; screencapture -x shots/screen2.png || true
+          cliclick c:519,170 || true; sleep 12; screencapture -x shots/screen3.png || true
+          sleep 6; screencapture -x shots/screen4.png || true
+          ls -la ~/Library/Logs/DiagnosticReports/ 2>/dev/null | tail -8 || true
+          for f in ~/Library/Logs/DiagnosticReports/App-*.ips; do [ -f "$f" ] && { echo "==== $f"; python3 -c "import sys,json;t=open(sys.argv[1]).read();i=t.index('\n');d=json.loads(t[i:]);print(json.dumps({k:d.get(k) for k in ['exception','termination','asi','lastExceptionBacktrace']},indent=1)[:6000]);th=[x for x in d.get('threads',[]) if x.get('triggered')];print([ (fr.get('symbol'),fr.get('imageIndex')) for fr in (th[0]['frames'][:25] if th else [])])" "$f" || head -c 3000 "$f"; }; done || true
+          xcrun simctl spawn "$DEV" log show --last 3m --predicate 'process == "App"' --style compact 2>/dev/null | grep -iE "exception|terminating|fatal|assert|CarPlay|CPTemplate|templateApplication" | tail -40 || true
           xcrun simctl spawn "$DEV" log show --last 2m --predicate 'process == "App" OR process == "CarPlay" OR eventMessage CONTAINS "sluip"' --style compact 2>/dev/null | grep -iE "carplay|exception|terminating|crash|templateApplication" | tail -40 || true
           ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | tail -5 || true
           xcrun simctl shutdown "$DEV"
