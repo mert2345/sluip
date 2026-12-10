@@ -130,7 +130,7 @@ jobs:
           codesign -d --entitlements - "$APP" 2>/dev/null | grep -A1 carplay || echo "GEEN carplay-recht in de simulatorbouw"
           # mogelijke plekken van het Sluip-pictogram proberen: vijfde vakje op pagina 1 bestaat niet, dus naar pagina 2 vegen en het eerste vakje aantikken
           screencapture -x shots/screen2.png || true
-          sleep 20; cliclick c:518,262 || true
+          sleep 20; cliclick c:760,330 || true; sleep 2; cliclick c:518,262 || true   # eerste klik maakt het venster actief
           for n in 1 2 3 4 5 6 7 8 9; do sleep 7; screencapture -x shots/car$n.png || true; done
           xcrun simctl spawn "$DEV" log show --last 2m --predicate 'eventMessage CONTAINS "SLUIPTEST"' --style compact 2>/dev/null | grep -v "log run" | tail -12 || true
           # daarna de app ook op de iPhone openen: de webweergave verhuist naar het iPhone-scherm
