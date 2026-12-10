@@ -75,7 +75,19 @@ jobs:
           # dezelfde naam als het iPhone-scherm: de AppDelegate van Capacitor vraagt elk scherm op onder de naam 'Default Configuration'
           print('Schermen aangemeld:',list(d['UIApplicationSceneManifest']['UISceneConfigurations']))
           PY
-          grep -n -A4 'configurationForConnecting' ios/App/App/AppDelegate.swift || echo 'AppDelegate kiest zelf geen schermconfiguratie'
+          # De AppDelegate van Capacitor wijst elk scherm aan zijn eigen SceneDelegate toe; het CarPlay-scherm moet naar de onze
+          python3 - <<'PY'
+          import re
+          p='ios/App/App/AppDelegate.swift';t=open(p).read()
+          m=re.search(r'configurationForConnecting[^{]*\{\n',t)
+          if m and 'CarPlaySceneDelegate' not in t:
+              ins='        if connectingSceneSession.role == .carTemplateApplication {\n            let car = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)\n            car.delegateClass = CarPlaySceneDelegate.self\n            return car\n        }\n'
+              t=t[:m.end()]+ins+t[m.end():]
+              if 'import CarPlay' not in t: t='import CarPlay\n'+t
+              open(p,'w').write(t);print('AppDelegate aangepast')
+          else: print('AppDelegate niet aangepast (methode ontbreekt of al gedaan)')
+          PY
+          grep -n -A14 'configurationForConnecting' ios/App/App/AppDelegate.swift || true
           xcodebuild -list -project ios/App/App.xcodeproj
       - name: Projectsoort bepalen
         id: proj
