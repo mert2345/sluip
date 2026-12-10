@@ -289,7 +289,7 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='10 dec 00:10';let newVer='';
+const VER='10 dec 09:00';let newVer='';
 /* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
 const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
 const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
@@ -829,7 +829,7 @@ function onFix(f){
   if(f.heading!=null)me.setRotation(f.heading);
   if(!prev&&!dest){map.jumpTo({center:[f.lon,f.lat],zoom:15.5,pitch:cfg.view3d?55:0});applyStyle();}
   if(prev&&!f.sim&&!prev.sim&&(f.acc||0)<40)learnFix(prev,f);
-  if(navigating)navUpdate();
+  if(navigating)navUpdate();else carSend();
 }
 /* gps starten, met een duidelijke statusmelding zolang er geen positie is */
 let gpsWatch=null,gpsErr=0;
@@ -1238,9 +1238,17 @@ let liveKey='',liveT=0;
 function liveSym(x){const m=x.man||'';if(/^ARRIVE/.test(m))return'flag.checkered';if(/^ROUNDABOUT/.test(m))return'arrow.triangle.2.circlepath';if(/UTURN/.test(m))return'arrow.uturn.left';
   const a=MANG[m]??0;return a>=110?'arrow.turn.down.right':a>=60?'arrow.turn.up.right':a>=20?'arrow.up.right':a<=-110?'arrow.turn.down.left':a<=-60?'arrow.turn.up.left':a<=-20?'arrow.up.left':'arrow.up';}
 function liveUpdate(x,d,rem,left){if(!CAP||!x)return;
-  const st={symbol:liveSym(x),dist:fmtKm(d),road:/^ARRIVE/.test(x.man)?dest.name:(x.street||x.roads.join(' / ')||cap(phrase(x))),eta:clock(Date.now()+rem*1000),left:fmtMin(rem)+' · '+fmtKm(left),dest:dest?dest.name:''};
+  const st={symbol:liveSym(x),dist:fmtKm(d),road:/^ARRIVE/.test(x.man)?dest.name:(x.street||x.roads.join(' / ')||cap(phrase(x))),eta:clock(Date.now()+rem*1000),left:fmtMin(rem)+' · '+fmtKm(left),dest:dest?dest.name:'',distM:Math.round(d),remS:Math.round(rem),leftM:Math.round(left)};
+  st.text=/^ARRIVE/.test(x.man)?'Bestemming: '+dest.name:cap(phrase(x))+(x.street&&!phrase(x).includes(x.street)?' · '+x.street:'');carSend(d,rem,left);
   const k=st.symbol+st.dist+st.road+st.eta,now=Date.now();if(k===liveKey||now-liveT<2000)return;liveKey=k;liveT=now;nat('SluipLive','update',st).catch(()=>{});}
-function liveEnd(){liveKey='';if(CAP)nat('SluipLive','end').catch(()=>{});}
+/* CarPlay-scherm (iPhone-app): route één keer per route, positie en afstanden bij elke meting */
+let carKey=null,carT=0;
+function carSend(d,rem,left){if(!CAP)return;const now=Date.now();
+  if(active){const k=active.created+'|'+active.len+'|'+(active.guide||'');if(k!==carKey){carKey=k;const n=active.pts.length,step=Math.max(1,Math.ceil(n/900)),pts=[];
+    for(let i=0;i<n;i+=step)pts.push(+active.pts[i].lat.toFixed(5),+active.pts[i].lon.toFixed(5));pts.push(active.pts[n-1].lat,active.pts[n-1].lon);nat('SluipLive','route',{pts,dest:dest?dest.name:''}).catch(()=>{});}}
+  if(!pos||now-carT<900)return;carT=now;const h=pos.heading!=null?pos.heading:(active&&curLoc?pointAt(active,curLoc.off+12).brg:null),o={lat:pos.lat,lon:pos.lon};
+  if(h!=null)o.heading=h;if(d!=null){o.distM=Math.round(d);o.remS=Math.round(rem);o.leftM=Math.round(left);}nat('SluipLive','pos',o).catch(()=>{});}
+function liveEnd(){liveKey='';carKey=null;if(CAP)nat('SluipLive','end').catch(()=>{});}
 function stopNav(arrived){liveEnd();
   if(CAP)nat('KeepAwake','allowSleep').catch(()=>{});
   navigating=false;if(wake){try{wake.release();}catch(e){}wake=null;}

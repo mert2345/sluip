@@ -1,6 +1,7 @@
 import Foundation
 import Capacitor
 import ActivityKit
+import CoreLocation
 
 // Brug tussen de webapp en de Live Activity (vergrendelscherm, Dynamic Island en CarPlay-dashboard).
 @objc(SluipLivePlugin)
@@ -9,10 +10,24 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "SluipLive"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "update", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "route", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pos", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise)
     ]
 
     @objc func update(_ call: CAPPluginCall) {
+        // CarPlay-scherm bijwerken
+        let car = CarState.shared
+        car.navigating = true
+        car.symbol = call.getString("symbol") ?? "arrow.up"
+        car.text = call.getString("text") ?? call.getString("road") ?? ""
+        car.maneuverKey = car.symbol + "|" + car.text
+        car.dest = call.getString("dest") ?? car.dest
+        if let v = call.getDouble("distM") { car.distM = v }
+        if let v = call.getDouble("remS") { car.remS = v }
+        if let v = call.getDouble("leftM") { car.leftM = v }
+        car.changed()
+        // Live Activity bijwerken
         guard #available(iOS 16.2, *) else { call.resolve(["ok": false]); return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { call.resolve(["ok": false, "reason": "uit"]); return }
         let state = SluipAttributes.ContentState(
@@ -38,7 +53,46 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    // Route voor de CarPlay-kaart: platte lijst [lat, lon, lat, lon, ...]
+    @objc func route(_ call: CAPPluginCall) {
+        let raw = call.getArray("pts") ?? []
+        var pts: [CLLocationCoordinate2D] = []
+        var i = 0
+        while i + 1 < raw.count {
+            if let la = (raw[i] as? Double) ?? (raw[i] as? NSNumber)?.doubleValue,
+               let lo = (raw[i + 1] as? Double) ?? (raw[i + 1] as? NSNumber)?.doubleValue {
+                pts.append(CLLocationCoordinate2D(latitude: la, longitude: lo))
+            }
+            i += 2
+        }
+        let car = CarState.shared
+        car.route = pts
+        car.routeVersion += 1
+        car.dest = call.getString("dest") ?? car.dest
+        car.changed()
+        call.resolve()
+    }
+
+    // Positie en resterende afstanden, elke gps-meting
+    @objc func pos(_ call: CAPPluginCall) {
+        let car = CarState.shared
+        if let la = call.getDouble("lat"), let lo = call.getDouble("lon") {
+            car.position = CLLocationCoordinate2D(latitude: la, longitude: lo)
+        }
+        if let h = call.getDouble("heading") { car.heading = h }
+        if let v = call.getDouble("distM") { car.distM = v }
+        if let v = call.getDouble("remS") { car.remS = v }
+        if let v = call.getDouble("leftM") { car.leftM = v }
+        car.changed()
+        call.resolve()
+    }
+
     @objc func end(_ call: CAPPluginCall) {
+        let car = CarState.shared
+        car.navigating = false
+        car.route = []
+        car.routeVersion += 1
+        car.changed()
         guard #available(iOS 16.2, *) else { call.resolve(); return }
         Task {
             for activity in Activity<SluipAttributes>.activities {

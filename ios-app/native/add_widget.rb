@@ -11,10 +11,14 @@ app = proj.targets.find { |t| t.name == 'App' } or abort('App-target niet gevond
 abort('Widget-target bestaat al') if proj.targets.any? { |t| t.name == 'SluipWidgets' }
 
 # 1. eigen bestanden in de app
-%w[SluipAttributes.swift SluipLivePlugin.swift SluipViewController.swift].each { |f| FileUtils.cp(File.join(native, f), app_dir) }
+app_files = %w[SluipAttributes.swift SluipLivePlugin.swift SluipViewController.swift CarState.swift CarPlaySceneDelegate.swift PhoneSceneDelegate.swift]
+app_files.each { |f| FileUtils.cp(File.join(native, f), app_dir) }
+FileUtils.cp(File.join(native, 'App.entitlements'), app_dir)
 app_group = proj.main_group.children.find { |g| g.respond_to?(:path) && g.path == 'App' } || proj.main_group
-refs = %w[SluipAttributes.swift SluipLivePlugin.swift SluipViewController.swift].map { |f| app_group.new_file(File.join(app_dir, f)) }
+refs = app_files.map { |f| app_group.new_file(File.join(app_dir, f)) }
 app.add_file_references(refs)
+app_group.new_file(File.join(app_dir, 'App.entitlements'))
+app.build_configurations.each { |c| c.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'App/App.entitlements' }
 
 # 2. de uitbreiding
 FileUtils.mkdir_p(ext_dir)
