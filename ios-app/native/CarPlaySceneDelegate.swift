@@ -20,7 +20,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
     var meAdded = false
 
     static func styleURL(dark: Bool) -> URL {
-        return URL(string: "https://mert2345.github.io/sluip/" + (dark ? "kaart-donker.json" : "kaart-licht.json"))!
+        return URL(string: "https://mert2345.github.io/sluip/" + (dark ? "kaart-donker-auto.json" : "kaart-licht-auto.json"))!
     }
 
     override func viewDidLoad() {
@@ -119,7 +119,10 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
                                    altitude: s.navigating ? altitude : altitude * 2.2,
                                    pitch: s.navigating ? 55 : 0,
                                    heading: s.navigating ? s.heading : 0)
-            map.setCamera(cam, withDuration: 0.9, animationTimingFunction: CAMediaTimingFunction(name: .linear))
+            // De auto onder het midden houden en buiten de balken van CarPlay (afslagpaneel, knoppen)
+            let safe = view.safeAreaInsets
+            let pad = UIEdgeInsets(top: safe.top + (s.navigating ? view.bounds.height * 0.3 : 0), left: safe.left, bottom: safe.bottom, right: safe.right)
+            map.setCamera(cam, withDuration: 0.9, animationTimingFunction: CAMediaTimingFunction(name: .linear), edgePadding: pad, completionHandler: nil)
         }
     }
 
