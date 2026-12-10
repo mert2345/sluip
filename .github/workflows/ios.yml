@@ -88,6 +88,10 @@ jobs:
           else: print('AppDelegate niet aangepast (methode ontbreekt of al gedaan)')
           PY
           grep -n -A14 'configurationForConnecting' ios/App/App/AppDelegate.swift || true
+          # Het iPhone-scherm gebruikt de gedeelde webweergave (met onze plugin) in plaats van een kale Capacitor-weergave
+          grep -q 'rootViewController = CAPBridgeViewController()' ios/App/App/SceneDelegate.swift || { echo "::error::SceneDelegate van Capacitor is anders dan verwacht"; cat ios/App/App/SceneDelegate.swift; exit 1; }
+          sed -i '' 's/window?.rootViewController = CAPBridgeViewController()/SluipWeb.detach(); window?.rootViewController = SluipWeb.shared/' ios/App/App/SceneDelegate.swift
+          grep -n 'SluipWeb' ios/App/App/SceneDelegate.swift
           xcodebuild -list -project ios/App/App.xcodeproj
       - name: Projectsoort bepalen
         id: proj
@@ -110,9 +114,7 @@ jobs:
           xcrun simctl install "$DEV" "$APP"
           xcrun simctl privacy "$DEV" grant location-always nl.mertakay.sluip || true
           xcrun simctl location "$DEV" set 52.0705,4.3007 || true
-          xcrun simctl launch "$DEV" nl.mertakay.sluip
-          sleep 45
-          mkdir -p shots; xcrun simctl io "$DEV" screenshot shots/iphone.png
+          mkdir -p shots
           xcrun simctl spawn "$DEV" log show --last 2m --predicate 'eventMessage CONTAINS "SLUIPTEST"' --style compact 2>/dev/null | grep -v "log run" | tail -8 || true
           # CarPlay-scherm van de simulator openen en vastleggen
           open -a Simulator --args -CurrentDeviceUDID "$DEV"; sleep 20
@@ -127,7 +129,11 @@ jobs:
           # mogelijke plekken van het Sluip-pictogram proberen: vijfde vakje op pagina 1 bestaat niet, dus naar pagina 2 vegen en het eerste vakje aantikken
           screencapture -x shots/screen2.png || true
           cliclick c:518,262 || true; sleep 12; screencapture -x shots/screen3.png || true
-          sleep 6; screencapture -x shots/screen4.png || true
+          sleep 40; screencapture -x shots/screen4.png || true
+          xcrun simctl spawn "$DEV" log show --last 2m --predicate 'eventMessage CONTAINS "SLUIPTEST"' --style compact 2>/dev/null | grep -v "log run" | tail -8 || true
+          # daarna de app ook op de iPhone openen: de webweergave verhuist naar het iPhone-scherm
+          xcrun simctl launch "$DEV" nl.mertakay.sluip; sleep 12
+          xcrun simctl io "$DEV" screenshot shots/iphone.png; screencapture -x shots/screen5.png || true
           ls -la ~/Library/Logs/DiagnosticReports/ 2>/dev/null | tail -8 || true
           for f in ~/Library/Logs/DiagnosticReports/App-*.ips; do [ -f "$f" ] && { echo "==== $f"; python3 -c "import sys,json;t=open(sys.argv[1]).read();i=t.index('\n');d=json.loads(t[i:]);print(json.dumps({k:d.get(k) for k in ['exception','termination','asi','lastExceptionBacktrace']},indent=1)[:6000]);th=[x for x in d.get('threads',[]) if x.get('triggered')];print([ (fr.get('symbol'),fr.get('imageIndex')) for fr in (th[0]['frames'][:25] if th else [])])" "$f" || head -c 3000 "$f"; }; done || true
           xcrun simctl spawn "$DEV" log show --last 3m --predicate 'process == "App"' --style compact 2>/dev/null | grep -iE "exception|terminating|fatal|assert|CarPlay|CPTemplate|templateApplication" | tail -40 || true

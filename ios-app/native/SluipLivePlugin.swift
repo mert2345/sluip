@@ -12,8 +12,44 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "update", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "route", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pos", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "places", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "results", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise)
     ]
+
+    override public func load() {
+        CarState.shared.runJS = { [weak self] code in
+            DispatchQueue.main.async { self?.bridge?.webView?.evaluateJavaScript(code, completionHandler: nil) }
+        }
+    }
+
+    private func pairs(_ call: CAPPluginCall) -> [(String, String)] {
+        var out: [(String, String)] = []
+        for item in call.getArray("items") ?? [] {
+            if let d = item as? [String: Any] {
+                out.append(((d["t"] as? String) ?? "", (d["s"] as? String) ?? ""))
+            }
+        }
+        return out
+    }
+
+    // Favorieten en recente bestemmingen voor de lijst op het autoscherm
+    @objc func places(_ call: CAPPluginCall) {
+        let car = CarState.shared
+        car.places = pairs(call)
+        car.webReady = call.getBool("ready") ?? true
+        car.changed()
+        call.resolve()
+    }
+
+    // Zoekresultaten voor het zoekscherm op het autoscherm
+    @objc func results(_ call: CAPPluginCall) {
+        let car = CarState.shared
+        car.results = pairs(call)
+        let q = call.getString("q") ?? ""
+        DispatchQueue.main.async { car.onResults?(q) }
+        call.resolve()
+    }
 
     @objc func update(_ call: CAPPluginCall) {
         // CarPlay-scherm bijwerken

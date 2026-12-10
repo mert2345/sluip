@@ -142,7 +142,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
 }
 
 // Het CarPlay-scherm: kaartsjabloon met afslagaanwijzingen en aankomsttijd.
-class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPMapTemplateDelegate {
+class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPMapTemplateDelegate, CPSearchTemplateDelegate {
     var interfaceController: CPInterfaceController?
     var carWindow: CPWindow?
     var mapTemplate: CPMapTemplate?
@@ -152,7 +152,10 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     var maneuver: CPManeuver?
     var lastKey = ""
     var lastRoute = -1
-    var hintShown: Bool?
+    var barState = ""
+    var panning = false
+    var searchDone: (([CPListItem]) -> Void)?
+    var searchQuery = ""
 
     func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
                                   didConnect interfaceController: CPInterfaceController,
@@ -162,6 +165,16 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         let vc = CarMapViewController()
         mapVC = vc
         window.rootViewController = vc
+        // Draait de webapp nog niet op het iPhone-scherm, dan laden we hem hier onzichtbaar achter de kaart
+        let web = SluipWeb.shared
+        if web.viewIfLoaded?.window == nil && web.parent == nil {
+            vc.loadViewIfNeeded()
+            vc.addChild(web)
+            web.view.frame = vc.view.bounds
+            web.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            vc.view.insertSubview(web.view, at: 0)
+            web.didMove(toParent: vc)
+        }
         let template = CPMapTemplate()
         mapTemplate = template
         template.mapDelegate = self
@@ -179,6 +192,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         ]
         interfaceController.setRootTemplate(template, animated: false, completion: nil)
         CarState.shared.onChange = { [weak self] in self?.refresh() }
+        CarState.shared.onResults = { [weak self] q in self?.deliverResults(q) }
         refresh()
     }
 
@@ -189,7 +203,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         session = nil
         trip = nil
         maneuver = nil
-        hintShown = nil
+        barState = ""
+        CarState.shared.onResults = nil
         self.interfaceController = nil
         carWindow = nil
         mapVC = nil
@@ -216,22 +231,91 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
 
     func mapTemplateDidShowPanningInterface(_ mapTemplate: CPMapTemplate) {
         mapVC?.follow = false
-        mapTemplate.trailingNavigationBarButtons = [CPBarButton(title: "Klaar") { [weak self] _ in
-            self?.mapTemplate?.dismissPanningInterface(animated: true)
-        }]
+        panning = true
+        refresh()
     }
 
     func mapTemplateDidDismissPanningInterface(_ mapTemplate: CPMapTemplate) {
-        mapTemplate.trailingNavigationBarButtons = []
+        panning = false
+        refresh()
+    }
+
+    // Bestemming kiezen op het autoscherm: favorieten en recent, met zoeken
+    func showPlaces() {
+        let s = CarState.shared
+        s.js("places")
+        var items: [CPListItem] = []
+        for (i, p) in s.places.enumerated() {
+            let item = CPListItem(text: p.0, detailText: p.1)
+            item.handler = { [weak self] _, done in
+                CarState.shared.js("go", i)
+                self?.interfaceController?.popToRootTemplate(animated: true, completion: nil)
+                done()
+            }
+            items.append(item)
+        }
+        if items.isEmpty {
+            items.append(CPListItem(text: s.webReady ? "Nog geen bestemmingen" : "Sluip laadt nog",
+                                    detailText: s.webReady ? "Gebruik Zoeken, of sla Thuis en Werk op in de app" : "Open Sluip één keer op je iPhone als dit blijft staan"))
+        }
+        let list = CPListTemplate(title: "Bestemming", sections: [CPListSection(items: items)])
+        list.trailingNavigationBarButtons = [CPBarButton(title: "Zoeken") { [weak self] _ in
+            let search = CPSearchTemplate()
+            search.delegate = self
+            self?.interfaceController?.pushTemplate(search, animated: true, completion: nil)
+        }]
+        interfaceController?.pushTemplate(list, animated: true, completion: nil)
+    }
+
+    func searchTemplate(_ searchTemplate: CPSearchTemplate, updatedSearchText searchText: String, completionHandler: @escaping ([CPListItem]) -> Void) {
+        searchDone?([])
+        searchDone = nil
+        let q = searchText.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 3 else { completionHandler([]); return }
+        searchDone = completionHandler
+        searchQuery = q
+        CarState.shared.js("search", q)
+    }
+
+    func deliverResults(_ q: String) {
+        guard q == searchQuery, let done = searchDone else { return }
+        searchDone = nil
+        var items: [CPListItem] = []
+        for (i, p) in CarState.shared.results.enumerated() {
+            let item = CPListItem(text: p.0, detailText: p.1)
+            item.userInfo = i
+            items.append(item)
+        }
+        done(items)
+    }
+
+    func searchTemplate(_ searchTemplate: CPSearchTemplate, selectedResult item: CPListItem, completionHandler: @escaping () -> Void) {
+        if let i = item.userInfo as? Int {
+            CarState.shared.js("goResult", i)
+        }
+        interfaceController?.popToRootTemplate(animated: true, completion: nil)
+        completionHandler()
     }
 
     func refresh() {
         let s = CarState.shared
         mapVC?.update(state: s)
         guard let mapTemplate = mapTemplate else { return }
-        if hintShown != !s.navigating {
-            hintShown = !s.navigating
-            mapTemplate.leadingNavigationBarButtons = s.navigating ? [] : [CPBarButton(title: "Start je route op de iPhone") { _ in }]
+        let state = panning ? "pan" : (s.navigating ? "nav" : "vrij")
+        if barState != state {
+            barState = state
+            if panning {
+                mapTemplate.leadingNavigationBarButtons = []
+                mapTemplate.trailingNavigationBarButtons = [CPBarButton(title: "Klaar") { [weak self] _ in
+                    self?.mapTemplate?.dismissPanningInterface(animated: true)
+                }]
+            } else if s.navigating {
+                mapTemplate.leadingNavigationBarButtons = []
+                mapTemplate.trailingNavigationBarButtons = [CPBarButton(title: "Stop") { _ in CarState.shared.js("stop") }]
+            } else {
+                mapTemplate.leadingNavigationBarButtons = [CPBarButton(title: "Bestemming") { [weak self] _ in self?.showPlaces() }]
+                mapTemplate.trailingNavigationBarButtons = []
+            }
         }
         if s.navigating {
             if session == nil || lastRoute != s.routeVersion {

@@ -1,6 +1,19 @@
 import UIKit
 import Capacitor
 
+// Eén gedeelde webweergave voor de hele app: het iPhone-scherm toont hem, en als alleen CarPlay actief is draait hij onzichtbaar achter de kaart.
+enum SluipWeb {
+    static let shared = SluipViewController()
+
+    static func detach() {
+        let web = shared
+        guard web.parent != nil else { return }
+        web.willMove(toParent: nil)
+        web.viewIfLoaded?.removeFromSuperview()
+        web.removeFromParent()
+    }
+}
+
 // Registreert de eigen plugin bij het laden van de webweergave.
 class SluipViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
