@@ -28,6 +28,12 @@ final class CarState {
     var optionsCoord: CLLocationCoordinate2D?
     var onOptions: (() -> Void)?
     var onAlert: ((String, String, String) -> Void)?
+    // Algemene keuzelijst uit de webapp (tankstations, vertrektijden, instellingen) en korte berichten
+    var listTitle = ""
+    var listCmd = ""
+    var listItems: [(String, String)] = []
+    var onList: (() -> Void)?
+    var onNote: ((String) -> Void)?
     // Bestemmingen en zoekresultaten uit de webapp, en opdrachten terug naar de webapp
     var places: [(String, String)] = []
     var webReady = false

@@ -32,6 +32,8 @@ class SluipViewController: CAPBridgeViewController {
         }
         run(14, "opties", "return await window.Capacitor.nativePromise('SluipLive','options',{dest:'Testbestemming',lat:37.7892,lon:-122.4030,items:[{t:'8 min · 6,2 km',s:'Snelste · geen tol'},{t:'11 min · 6,0 km',s:'Alternatief 1 · +2 min file'}],pts:\(pts)});")
         run(34, "rit", "await window.Capacitor.nativePromise('SluipLive','route',{pts:\(pts),dest:'Testbestemming'}); await window.Capacitor.nativePromise('SluipLive','marks',{k:['cam','werk','pol'],p:[37.7866,-122.4078,37.7885,-122.4082,37.7863,-122.4100]}); await window.Capacitor.nativePromise('SluipLive','pos',{lat:37.7861,lon:-122.4118,heading:80,distM:350,remS:300,leftM:2100,lanes:'-90>-90;0;0/90>90;90>90'}); return await window.Capacitor.nativePromise('SluipLive','update',{symbol:'arrow.turn.up.right',dist:'350 m',road:'Geary Street',eta:'12:00',left:'5 min',dest:'Testbestemming',text:'Sla rechtsaf · Geary Street',distM:350,remS:300,leftM:2100});")
+        run(58, "lijst", "return await window.Capacitor.nativePromise('SluipLive','list',{title:'Instellingen',cmd:'toggle',items:[{t:'Gesproken aanwijzingen',s:'Aan'},{t:'Verkeer op de kaart',s:'Aan'},{t:'Vermijd tolwegen',s:'Uit'}]});")
+        run(72, "bericht", "return await window.Capacitor.nativePromise('SluipLive','note',{text:'Tussenstop toegevoegd: Shell Rijswijk'});")
         run(46, "melding", "return await window.Capacitor.nativePromise('SluipLive','alert',{title:'Flitser 50',sub:'over 570 m',kind:'cam'});")
         #endif
     }

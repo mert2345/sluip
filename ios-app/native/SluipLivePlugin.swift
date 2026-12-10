@@ -16,6 +16,8 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "marks", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alert", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "options", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "list", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "note", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "results", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise)
     ]
@@ -74,6 +76,23 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func alert(_ call: CAPPluginCall) {
         let t = call.getString("title") ?? "", s = call.getString("sub") ?? "", k = call.getString("kind") ?? "let"
         DispatchQueue.main.async { CarState.shared.onAlert?(t, s, k) }
+        call.resolve()
+    }
+
+    // Keuzelijst op het autoscherm; een keuze gaat terug naar de webapp als opdracht `cmd` met het volgnummer
+    @objc func list(_ call: CAPPluginCall) {
+        let car = CarState.shared
+        car.listItems = pairs(call)
+        car.listTitle = call.getString("title") ?? ""
+        car.listCmd = call.getString("cmd") ?? ""
+        DispatchQueue.main.async { car.onList?() }
+        call.resolve()
+    }
+
+    // Kort bericht op het autoscherm (bijvoorbeeld "Tussenstop toegevoegd")
+    @objc func note(_ call: CAPPluginCall) {
+        let t = call.getString("text") ?? ""
+        DispatchQueue.main.async { CarState.shared.onNote?(t) }
         call.resolve()
     }
 

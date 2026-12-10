@@ -289,7 +289,7 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='10 dec 18:20';let newVer='';
+const VER='10 dec 20:30';let newVer='';
 /* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
 const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
 const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
@@ -687,7 +687,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const fmtMin=s=>{const m=Math.max(1,Math.round(s/60));return m<60?m+' min':Math.floor(m/60)+' u '+String(m%60).padStart(2,'0');};
 const fmtKm=m=>m<950?Math.round(m/10)*10+' m':(m/1000).toFixed(m<10000?1:0).replace('.',',')+' km';
 const clock=t=>new Date(t).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
-let toastT;function toast(t,ms=3500){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>e.style.display='none',ms);}
+let toastT;function toast(t,ms=3500){if(CAP&&Date.now()<(window.carWaitT||0)&&!/…$/.test(String(t)))nat('SluipLive','note',{text:String(t)}).catch(()=>{});const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>e.style.display='none',ms);}
 let saidTxt='',saidT=0;
 function say(t){if(!cfg.voice)return;if(t===saidTxt&&Date.now()-saidT<90000)return;
   if(CAP){saidTxt=t;saidT=Date.now();nat('TextToSpeech','speak',{text:t,lang:'nl-NL',rate:1,pitch:1,volume:1,category:'playback'}).catch(()=>{});return;}     // app: spraak van het toestel, werkt ook op de achtergrond
@@ -1250,7 +1250,7 @@ function carSend(d,rem,left){if(!CAP)return;const now=Date.now();
   if(!pos||now-carT<900)return;carT=now;const h=pos.heading!=null?pos.heading:(active&&curLoc?pointAt(active,curLoc.off+12).brg:null),o={lat:pos.lat,lon:pos.lon};
   if(h!=null)o.heading=h;if(d!=null){o.distM=Math.round(d);o.remS=Math.round(rem);o.leftM=Math.round(left);o.lanes=carLanes;}nat('SluipLive','pos',o).catch(()=>{});}
 /* CarPlay: bestemming kiezen, zoeken en stoppen vanaf het autoscherm */
-let carList=[],carFound=[];
+let carList=[],carFound=[],carStations=[],carDep=[];
 function carPlaces(){if(!CAP)return;carList=[];['home','work'].forEach(k=>{if(favs[k])carList.push({t:k==='home'?'Thuis':'Werk',s:favs[k].name,p:favs[k]});});
   recents.forEach(q=>carList.push({t:q.name,s:'Recent',p:q}));nat('SluipLive','places',{items:carList.map(x=>({t:x.t,s:x.s})),ready:!!cfg.key,flow:cfg.traffic&&cfg.key?cfg.key:''}).catch(()=>{});}
 const carKind=c=>/cam|sec|flex|mob/.test(c)?'cam':c==='pol'?'pol':[7,8,9].includes(+c)?'werk':'let';
@@ -1262,7 +1262,22 @@ function carOptions(){if(!CAP||!options.length||!dest)return;carKey=null;
   nat('SluipLive','options',{dest:dest.name,lat:dest.lat,lon:dest.lon,items:options.slice(0,4).map((r,i)=>({t:fmtMin(r.pred)+' · '+fmtKm(r.len),s:(i===0?'Snelste':(r.label||'Alternatief '+i))+(r.delay>60?' · +'+fmtMin(r.delay)+' file':'')+(tollText(r.toll)?' · '+tollText(r.toll):'')})),pts:carRoutePts(options[sel])}).catch(()=>{});}
 async function carGo(p){if(navigating)stopNav(false);if(!pos)return;addingStop=false;await chooseDest({name:p.name,lat:p.lat,lon:p.lon});
   if(!navigating&&sheetMode==='options'&&options.length&&dest&&dest.lat===p.lat)carOptions();}
-window.sluipCar=(cmd,arg)=>{try{
+/* instellingen die je op het autoscherm aan en uit kunt zetten */
+const CARSET=[['voice','Gesproken aanwijzingen'],['traffic','Verkeer op de kaart'],['incidents','Files en werkzaamheden'],['cameras','Flitsers'],['auto','Snellere route automatisch nemen'],['avMotor','Vermijd snelwegen'],['avToll','Vermijd tolwegen'],['avFerry','Vermijd veerboten'],['avUnpaved','Vermijd onverharde wegen']];
+function carSettings(){nat('SluipLive','list',{title:'Instellingen',cmd:'toggle',items:CARSET.map(q=>({t:q[1],s:cfg[q[0]]?'Aan':'Uit'}))}).catch(()=>{});}
+function carAddStop(p){if(!p)return;const d={name:p.name,lat:p.lat,lon:p.lon};
+  if(navigating){plan.unshift(d);dest=plan[0];savePlan();toast('Tussenstop toegevoegd: '+d.name);reroute();}
+  else if(plan.length){addingStop=true;chooseDest(d).then(()=>{if(!navigating&&sheetMode==='options')carOptions();});}
+  else carGo(d);}
+async function carStationsList(kind){const route=navigating?active:options[sel];if(!route){toast('Kies eerst een bestemming');return;}
+  try{carStations=await fetchAlong(route,navigating&&curLoc?curLoc.off:0,kind);if(!carStations.length){toast(kind==='ev'?'Geen laadpalen gevonden langs de route':'Geen tankstations gevonden langs de route');return;}
+    nat('SluipLive','list',{title:kind==='ev'?'Laadpalen langs de route':'Tankstations langs de route',cmd:'station',items:carStations.slice(0,12).map(x=>({t:x.name,s:fmtKm(Math.max(0,x.ahead))+' verderop · '+(x.detour>45?'+'+fmtMin(x.detour)+' omrijden':'aan de route')}))}).catch(()=>{});
+  }catch(e){toast(e.message);}}
+async function carDepart(){if(!dest||!pos){toast('Kies eerst een bestemming');return;}const now=Date.now();carDep=[];
+  try{for(const m of[0,15,30,60,120,240,480,720]){const t=now+m*60000,r=(await fetchRoutes(pos,dest,{alts:0,departAt:m?t:undefined}))[0];if(r)carDep.push({t,pred:r.pred});}}catch(e){}
+  if(!carDep.length){toast('Reistijd voorspellen lukt nu niet');return;}
+  nat('SluipLive','list',{title:'Vertrektijd',cmd:'departPick',items:carDep.map((r,i)=>({t:(i===0?'Nu vertrekken':'Vertrek '+dayClock(r.t))+' · '+fmtMin(r.pred),s:'aankomst '+dayClock(r.t+r.pred*1000)+(i?' · tik voor een herinnering':'')}))}).catch(()=>{});}
+window.sluipCar=(cmd,arg)=>{try{window.carWaitT=Date.now()+25000;
   if(cmd==='go'&&carList[arg])carGo(carList[arg].p);
   else if(cmd==='goResult'&&carFound[arg])carGo(carFound[arg]);
   else if(cmd==='search')searchPlaces(String(arg),pos).then(r=>{carFound=r;nat('SluipLive','results',{q:String(arg),items:r.map(x=>({t:x.name,s:x.sub||''}))}).catch(()=>{});}).catch(()=>nat('SluipLive','results',{q:String(arg),items:[]}).catch(()=>{}));
@@ -1271,6 +1286,15 @@ window.sluipCar=(cmd,arg)=>{try{
   else if(cmd==='select'){if(!navigating&&options[arg]){sel=arg;draw();if(sheetMode==='options')showOptions();nat('SluipLive','route',{pts:carRoutePts(options[sel]),dest:dest?dest.name:'',preview:true}).catch(()=>{});}}
   else if(cmd==='start'){if(!navigating&&options[arg]){sel=arg;startNav();}}
   else if(cmd==='cancel'){if(!navigating){store.set('sluip.plan',null);clearAll();nat('SluipLive','route',{pts:[],dest:''}).catch(()=>{});}}
+  else if(cmd==='stop2')carAddStop(carList[arg]&&carList[arg].p);
+  else if(cmd==='stopResult')carAddStop(carFound[arg]);
+  else if(cmd==='stations')carStationsList(String(arg));
+  else if(cmd==='station')carAddStop(carStations[arg]);
+  else if(cmd==='depart')carDepart();
+  else if(cmd==='departPick'){const r=carDep[arg],fin=plan[plan.length-1]||dest;if(r&&fin){if(arg===0)toast('Tik op Start om nu te vertrekken');else remind(r.t,r.pred,fin);}}
+  else if(cmd==='settings')carSettings();
+  else if(cmd==='toggle'){const q=CARSET[arg];if(q){cfg[q[0]]=!cfg[q[0]];store.set('sluip.cfg',cfg);if(q[0]==='voice')muteIcon();if(q[0]==='traffic'){setTiles();carPlaces();}if(q[0]==='incidents'||q[0]==='cameras')refreshAlerts(true);carSettings();}}
+  else if(cmd==='ai'){$('aiTxt').value=String(arg);Promise.resolve($('aiGo').onclick()).then(()=>{if(!navigating&&sheetMode==='options'&&options.length)carOptions();});}
   else if(cmd==='report'){const q=String(arg).split('|'),k=isNaN(+q[0])?q[0]:+q[0];if(pos&&CAT[k]){addReport(k,{lat:pos.lat,lon:pos.lon,heading:pos.heading!=null?pos.heading:(active&&curLoc&&curLoc.d<60?pointAt(active,curLoc.off+12).brg:null)},+q[1]||0);say('Gemeld.');drawOwn();mapAlerts();}}
 }catch(e){}};
 function liveEnd(){liveKey='';carKey=null;if(CAP)nat('SluipLive','end').catch(()=>{});}
