@@ -20,6 +20,19 @@ app.add_file_references(refs)
 app_group.new_file(File.join(app_dir, 'App.entitlements'))
 app.build_configurations.each { |c| c.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'App/App.entitlements' }
 
+# 1b. MapLibre (dezelfde kaart als in de webapp) als Swift-pakket in de app
+pkg = proj.new(Xcodeproj::Project::Object::XCRemoteSwiftPackageReference)
+pkg.repositoryURL = 'https://github.com/maplibre/maplibre-gl-native-distribution'
+pkg.requirement = { 'kind' => 'upToNextMajorVersion', 'minimumVersion' => '6.0.0' }
+proj.root_object.package_references << pkg
+dep = proj.new(Xcodeproj::Project::Object::XCSwiftPackageProductDependency)
+dep.package = pkg
+dep.product_name = 'MapLibre'
+app.package_product_dependencies << dep
+pbf = proj.new(Xcodeproj::Project::Object::PBXBuildFile)
+pbf.product_ref = dep
+app.frameworks_build_phase.files << pbf
+
 # 2. de uitbreiding
 FileUtils.mkdir_p(ext_dir)
 FileUtils.cp(File.join(native, 'SluipWidgets.swift'), ext_dir)
