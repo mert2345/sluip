@@ -81,9 +81,10 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         line.lineWidth = NSExpression(forConstantValue: 8)
         line.lineCap = NSExpression(forConstantValue: "round")
         line.lineJoin = NSExpression(forConstantValue: "round")
-        if let firstLabel = style.layers.first(where: { $0 is MLNSymbolStyleLayer }) {
-            style.insertLayer(casing, below: firstLabel)
-            style.insertLayer(line, below: firstLabel)
+        // Boven alle wegen en gebouwen, onder de straatnamen
+        if let top = style.layers.last(where: { !($0 is MLNSymbolStyleLayer) }) {
+            style.insertLayer(casing, above: top)
+            style.insertLayer(line, above: casing)
         } else {
             style.addLayer(casing)
             style.addLayer(line)
