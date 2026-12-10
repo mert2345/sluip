@@ -113,7 +113,7 @@ jobs:
           xcrun simctl launch "$DEV" nl.mertakay.sluip
           sleep 45
           mkdir -p shots; xcrun simctl io "$DEV" screenshot shots/iphone.png
-          xcrun simctl spawn "$DEV" log show --last 2m --predicate 'eventMessage CONTAINS "SLUIPTEST"' --style compact 2>/dev/null | tail -5 || true
+          xcrun simctl spawn "$DEV" log show --last 2m --predicate 'eventMessage CONTAINS "SLUIPTEST"' --style compact 2>/dev/null | grep -v "log run" | tail -8 || true
           # CarPlay-scherm van de simulator openen en vastleggen
           open -a Simulator --args -CurrentDeviceUDID "$DEV"; sleep 20
           osascript -e 'tell application "Simulator" to activate' || true

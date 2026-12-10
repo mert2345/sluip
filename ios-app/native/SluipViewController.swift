@@ -4,6 +4,7 @@ import Capacitor
 // Registreert de eigen plugin bij het laden van de webweergave.
 class SluipViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
+        NSLog("SLUIPTEST capacitorDidLoad bridge=%@ webView=%@", String(describing: bridge != nil), String(describing: webView != nil))
         bridge?.registerPluginInstance(SluipLivePlugin())
         #if targetEnvironment(simulator)
         // Alleen in de simulator: de koppeling webapp -> CarPlay proefdraaien met een vaste testroute.
@@ -16,6 +17,7 @@ class SluipViewController: CAPBridgeViewController {
               return info + ' route=' + JSON.stringify(r) + ' update=' + JSON.stringify(u);
             } catch (e) { return 'fout: ' + e + ' ' + (e && e.message); }
             """
+            NSLog("SLUIPTEST proef start self=%@ webView=%@ url=%@", String(describing: self != nil), String(describing: self?.webView != nil), String(describing: self?.webView?.url))
             self?.webView?.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
                 NSLog("SLUIPTEST %@", String(describing: result))
             }
