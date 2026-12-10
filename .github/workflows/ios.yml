@@ -122,8 +122,8 @@ jobs:
           brew install cliclick >/dev/null 2>&1 || true
           codesign -d --entitlements - "$APP" 2>/dev/null | grep -A1 carplay || echo "GEEN carplay-recht in de simulatorbouw"
           # mogelijke plekken van het Sluip-pictogram proberen: vijfde vakje op pagina 1 bestaat niet, dus naar pagina 2 vegen en het eerste vakje aantikken
-          cliclick dd:780,280 dm:700,280 dm:600,280 dm:500,280 du:480,280 || true; sleep 3; screencapture -x shots/screen2.png || true
-          cliclick c:519,170 || true; sleep 12; screencapture -x shots/screen3.png || true
+          screencapture -x shots/screen2.png || true
+          cliclick c:518,262 || true; sleep 12; screencapture -x shots/screen3.png || true
           sleep 6; screencapture -x shots/screen4.png || true
           ls -la ~/Library/Logs/DiagnosticReports/ 2>/dev/null | tail -8 || true
           for f in ~/Library/Logs/DiagnosticReports/App-*.ips; do [ -f "$f" ] && { echo "==== $f"; python3 -c "import sys,json;t=open(sys.argv[1]).read();i=t.index('\n');d=json.loads(t[i:]);print(json.dumps({k:d.get(k) for k in ['exception','termination','asi','lastExceptionBacktrace']},indent=1)[:6000]);th=[x for x in d.get('threads',[]) if x.get('triggered')];print([ (fr.get('symbol'),fr.get('imageIndex')) for fr in (th[0]['frames'][:25] if th else [])])" "$f" || head -c 3000 "$f"; }; done || true
