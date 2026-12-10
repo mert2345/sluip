@@ -265,7 +265,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
             button("minus") { [weak self] in self?.mapVC?.zoom(by: 1.6) },
             button("arrow.up.and.down.and.arrow.left.and.right") { [weak self] in self?.mapTemplate?.showPanningInterface(animated: true) }
         ]
-        interfaceController.setRootTemplate(template, animated: false, completion: nil)
+        interfaceController.setRootTemplate(template, animated: false) { _, _ in }
         CarState.shared.onChange = { [weak self] in self?.refresh() }
         CarState.shared.onResults = { [weak self] q in self?.deliverResults(q) }
         CarState.shared.onOptions = { [weak self] in self?.showOptions() }
@@ -320,11 +320,17 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         refresh()
     }
 
+    // Terug naar de kaart; alleen als er iets bovenop ligt (anders geeft CarPlay een fout)
+    func popRoot(animated: Bool = true, then: (() -> Void)? = nil) {
+        guard let ic = interfaceController, ic.templates.count > 1 else { then?(); return }
+        ic.popToRootTemplate(animated: animated) { _, _ in then?() }
+    }
+
     // Routekeuze: de routes uit de app als voorbeeld, met Start
     func showOptions() {
         let s = CarState.shared
         guard let mapTemplate = mapTemplate, !s.navigating, !s.options.isEmpty else { return }
-        interfaceController?.popToRootTemplate(animated: false, completion: nil)
+        popRoot(animated: false)
         let zero = CLLocationCoordinate2D(latitude: 0, longitude: 0)
         let origin = MKMapItem(placemark: MKPlacemark(coordinate: s.position ?? s.route.first ?? zero))
         let destination = MKMapItem(placemark: MKPlacemark(coordinate: s.optionsCoord ?? s.route.last ?? zero))
@@ -374,12 +380,12 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
                     CPAlertAction(title: "Aan de overkant", style: .default) { _ in CarState.shared.js("report", k.0 + "|1") },
                     CPAlertAction(title: "Annuleer", style: .cancel) { _ in }
                 ])
-                self?.interfaceController?.popToRootTemplate(animated: true) { _, _ in
-                    self?.interfaceController?.presentTemplate(side, animated: true, completion: nil)
+                self?.popRoot {
+                    self?.interfaceController?.presentTemplate(side, animated: true) { _, _ in }
                 }
             }
         }
-        interfaceController?.pushTemplate(CPGridTemplate(title: "Melden", gridButtons: buttons), animated: true, completion: nil)
+        interfaceController?.pushTemplate(CPGridTemplate(title: "Melden", gridButtons: buttons), animated: true) { _, _ in }
     }
 
     @available(iOS 18.0, *)
@@ -411,7 +417,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
             let item = CPListItem(text: p.0, detailText: p.1)
             item.handler = { [weak self] _, done in
                 CarState.shared.js("go", i)
-                self?.interfaceController?.popToRootTemplate(animated: true, completion: nil)
+                self?.popRoot()
                 done()
             }
             items.append(item)
@@ -424,9 +430,9 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         list.trailingNavigationBarButtons = [CPBarButton(title: "Zoeken") { [weak self] _ in
             let search = CPSearchTemplate()
             search.delegate = self
-            self?.interfaceController?.pushTemplate(search, animated: true, completion: nil)
+            self?.interfaceController?.pushTemplate(search, animated: true) { _, _ in }
         }]
-        interfaceController?.pushTemplate(list, animated: true, completion: nil)
+        interfaceController?.pushTemplate(list, animated: true) { _, _ in }
     }
 
     func searchTemplate(_ searchTemplate: CPSearchTemplate, updatedSearchText searchText: String, completionHandler: @escaping ([CPListItem]) -> Void) {
@@ -455,7 +461,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         if let i = item.userInfo as? Int {
             CarState.shared.js("goResult", i)
         }
-        interfaceController?.popToRootTemplate(animated: true, completion: nil)
+        popRoot()
         completionHandler()
     }
 
