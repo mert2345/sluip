@@ -65,9 +65,12 @@ jobs:
           import plistlib
           p='ios/App/App/Info.plist'
           d=plistlib.load(open(p,'rb'))
-          d['UIApplicationSceneManifest']={'UIApplicationSupportsMultipleScenes':True,'UISceneConfigurations':{
-            'UIWindowSceneSessionRoleApplication':[{'UISceneConfigurationName':'Phone','UISceneDelegateClassName':'$(PRODUCT_MODULE_NAME).PhoneSceneDelegate','UISceneStoryboardFile':'Main'}],
-            'CPTemplateApplicationSceneSessionRoleApplication':[{'UISceneClassName':'CPTemplateApplicationScene','UISceneConfigurationName':'CarPlay','UISceneDelegateClassName':'$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate'}]}}
+          m=d.setdefault('UIApplicationSceneManifest',{})
+          m['UIApplicationSupportsMultipleScenes']=True
+          c=m.setdefault('UISceneConfigurations',{})
+          # het iPhone-scherm van Capacitor zelf laten staan; alleen als het ontbreekt een eigen aanmelden
+          c.setdefault('UIWindowSceneSessionRoleApplication',[{'UISceneConfigurationName':'Phone','UISceneDelegateClassName':'$(PRODUCT_MODULE_NAME).PhoneSceneDelegate','UISceneStoryboardFile':'Main'}])
+          c['CPTemplateApplicationSceneSessionRoleApplication']=[{'UISceneClassName':'CPTemplateApplicationScene','UISceneConfigurationName':'CarPlay','UISceneDelegateClassName':'$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate'}]
           plistlib.dump(d,open(p,'wb'))
           print('Schermen aangemeld:',list(d['UIApplicationSceneManifest']['UISceneConfigurations']))
           PY
@@ -140,6 +143,12 @@ jobs:
             <key>uploadSymbols</key><true/>
           </dict></plist>
           EOF
+          # Eerst ondertekend exporteren naar een map en controleren dat het CarPlay-recht in de app zit
+          sed 's#<string>upload</string>#<string>export</string>#' ExportOptions.plist > ExportCheck.plist
+          xcodebuild -exportArchive -archivePath build/Sluip.xcarchive -exportOptionsPlist ExportCheck.plist -exportPath build/check \
+            -allowProvisioningUpdates -authenticationKeyPath ~/keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee check.log | tail -15 || { echo "---- fouten ----"; grep -iE "error" check.log | sort -u | head -40; exit 1; }
+          (cd build/check && unzip -q -o *.ipa && codesign -d --entitlements - Payload/App.app 2>/dev/null | tee ../../ent2.txt | head -30)
+          grep -q 'carplay-maps' ent2.txt || { echo "::error::Het CarPlay-recht zit niet in de ondertekende app"; exit 1; }
           xcodebuild -exportArchive -archivePath build/Sluip.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath build/export \
             -allowProvisioningUpdates -authenticationKeyPath ~/keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee export.log | tail -40 || { echo "---- fouten ----"; grep -iE "error" export.log | sort -u | head -40; exit 1; }
       - name: Sleutel opruimen
