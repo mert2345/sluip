@@ -6,6 +6,11 @@ import UIKit
 
 private let sluipAmber = UIColor(red: 0.96, green: 0.65, blue: 0.14, alpha: 1)
 
+// Een melding (flitser, politie, werkzaamheden, gevaar) op de kaart
+class SluipMark: MLNPointAnnotation {
+    var kind = "let"
+}
+
 // De kaart in het CarPlay-venster: dezelfde kaartstijl als in de app, met route, eigen positie en een camera die meerijdt.
 class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationManagerDelegate {
     var map: MLNMapView!
@@ -18,6 +23,8 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
     var dark = true
     let me = MLNPointAnnotation()
     var meAdded = false
+    var shownMarks = -1
+    var markItems: [SluipMark] = []
 
     static func styleURL(dark: Bool) -> URL {
         return URL(string: "https://mert2345.github.io/sluip/" + (dark ? "kaart-donker-auto.json" : "kaart-licht-auto.json"))!
@@ -86,6 +93,26 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
     }
 
     func mapView(_ mapView: MLNMapView, viewFor annotation: MLNAnnotation) -> MLNAnnotationView? {
+        if let mark = annotation as? SluipMark {
+            let id = "mark-" + mark.kind
+            if let v = mapView.dequeueReusableAnnotationView(withIdentifier: id) { return v }
+            let v = MLNAnnotationView(reuseIdentifier: id)
+            v.frame = CGRect(x: 0, y: 0, width: 26, height: 26)
+            v.layer.cornerRadius = 13
+            v.backgroundColor = .white
+            let (symbol, color): (String, UIColor) = mark.kind == "cam" ? ("camera.fill", UIColor(red: 0.88, green: 0.21, blue: 0.23, alpha: 1))
+                : mark.kind == "pol" ? ("shield.fill", UIColor(red: 0.18, green: 0.42, blue: 1, alpha: 1))
+                : mark.kind == "werk" ? ("wrench.and.screwdriver.fill", UIColor(red: 0.85, green: 0.51, blue: 0, alpha: 1))
+                : ("exclamationmark.triangle.fill", UIColor(red: 0.85, green: 0.51, blue: 0, alpha: 1))
+            v.layer.borderWidth = 2
+            v.layer.borderColor = color.cgColor
+            let icon = UIImageView(image: UIImage(systemName: symbol))
+            icon.tintColor = color
+            icon.contentMode = .scaleAspectFit
+            icon.frame = v.bounds.insetBy(dx: 6, dy: 6)
+            v.addSubview(icon)
+            return v
+        }
         let id = "me"
         if let v = mapView.dequeueReusableAnnotationView(withIdentifier: id) { return v }
         let v = MLNAnnotationView(reuseIdentifier: id)
@@ -107,6 +134,26 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
                 src.shape = nil
             }
             shownRoute = s.routeVersion
+            // Voorbeeld bij het kiezen van een route: de hele route in beeld
+            if s.preview, !s.navigating, s.route.count > 1 {
+                follow = false
+                var coords = s.route
+                let safe = view.safeAreaInsets
+                map.setVisibleCoordinates(&coords, count: UInt(coords.count),
+                                          edgePadding: UIEdgeInsets(top: safe.top + 24, left: safe.left + 24, bottom: safe.bottom + 24, right: safe.right + 24),
+                                          animated: true)
+            }
+        }
+        if shownMarks != s.marksVersion {
+            shownMarks = s.marksVersion
+            if !markItems.isEmpty { map.removeAnnotations(markItems) }
+            markItems = s.marks.map { m in
+                let a = SluipMark()
+                a.kind = m.0
+                a.coordinate = m.1
+                return a
+            }
+            if !markItems.isEmpty { map.addAnnotations(markItems) }
         }
         guard let p = lastLocation?.coordinate ?? s.position else { return }
         me.coordinate = p
@@ -159,6 +206,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     var panning = false
     var searchDone: (([CPListItem]) -> Void)?
     var searchQuery = ""
+    var previewTrip: CPTrip?
+    var shownLanes = ""
 
     func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
                                   didConnect interfaceController: CPInterfaceController,
@@ -196,6 +245,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         interfaceController.setRootTemplate(template, animated: false, completion: nil)
         CarState.shared.onChange = { [weak self] in self?.refresh() }
         CarState.shared.onResults = { [weak self] q in self?.deliverResults(q) }
+        CarState.shared.onOptions = { [weak self] in self?.showOptions() }
+        CarState.shared.onAlert = { [weak self] t, sub, kind in self?.showAlert(t, sub, kind) }
         refresh()
     }
 
@@ -207,7 +258,10 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         trip = nil
         maneuver = nil
         barState = ""
+        previewTrip = nil
         CarState.shared.onResults = nil
+        CarState.shared.onOptions = nil
+        CarState.shared.onAlert = nil
         self.interfaceController = nil
         carWindow = nil
         mapVC = nil
@@ -241,6 +295,88 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     func mapTemplateDidDismissPanningInterface(_ mapTemplate: CPMapTemplate) {
         panning = false
         refresh()
+    }
+
+    // Routekeuze: de routes uit de app als voorbeeld, met Start
+    func showOptions() {
+        let s = CarState.shared
+        guard let mapTemplate = mapTemplate, !s.navigating, !s.options.isEmpty else { return }
+        interfaceController?.popToRootTemplate(animated: false, completion: nil)
+        let zero = CLLocationCoordinate2D(latitude: 0, longitude: 0)
+        let origin = MKMapItem(placemark: MKPlacemark(coordinate: s.position ?? s.route.first ?? zero))
+        let destination = MKMapItem(placemark: MKPlacemark(coordinate: s.optionsCoord ?? s.route.last ?? zero))
+        destination.name = s.optionsDest
+        var choices: [CPRouteChoice] = []
+        for (i, o) in s.options.enumerated() {
+            let c = CPRouteChoice(summaryVariants: [o.0], additionalInformationVariants: [o.1], selectionSummaryVariants: [o.1])
+            c.userInfo = i
+            choices.append(c)
+        }
+        let trip = CPTrip(origin: origin, destination: destination, routeChoices: choices)
+        previewTrip = trip
+        let text = CPTripPreviewTextConfiguration(startButtonTitle: "Start", additionalRoutesButtonTitle: "Meer routes", overviewButtonTitle: "Overzicht")
+        mapTemplate.showTripPreviews([trip], textConfiguration: text)
+        refresh()
+    }
+
+    func mapTemplate(_ mapTemplate: CPMapTemplate, selectedPreviewFor trip: CPTrip, using routeChoice: CPRouteChoice) {
+        if let i = routeChoice.userInfo as? Int { CarState.shared.js("select", i) }
+    }
+
+    func mapTemplate(_ mapTemplate: CPMapTemplate, startedTrip trip: CPTrip, using routeChoice: CPRouteChoice) {
+        mapTemplate.hideTripPreviews()
+        previewTrip = nil
+        mapVC?.follow = true
+        CarState.shared.js("start", (routeChoice.userInfo as? Int) ?? 0)
+        refresh()
+    }
+
+    // Waarschuwing (flitser, politie, werkzaamheden) als melding van CarPlay
+    func showAlert(_ title: String, _ sub: String, _ kind: String) {
+        guard let mapTemplate = mapTemplate, mapTemplate.currentNavigationAlert == nil else { return }
+        let symbol = kind == "cam" ? "camera.fill" : kind == "pol" ? "shield.fill" : kind == "werk" ? "wrench.and.screwdriver.fill" : "exclamationmark.triangle.fill"
+        let ok = CPAlertAction(title: "OK", style: .default) { _ in }
+        let alert = CPNavigationAlert(titleVariants: [title], subtitleVariants: [sub], image: UIImage(systemName: symbol), primaryAction: ok, secondaryAction: nil, duration: 6)
+        mapTemplate.present(navigationAlert: alert, animated: true)
+    }
+
+    // Melden vanaf het autoscherm: soort kiezen, daarna de kant van de weg
+    func showReport() {
+        let kinds: [(String, String, String)] = [("flex", "Flexflitser", "camera.fill"), ("mob", "Mobiele flitser", "camera.fill"), ("pol", "Politie", "shield.fill"),
+                                                   ("1", "Ongeluk", "exclamationmark.triangle.fill"), ("3", "Gevaar", "exclamationmark.triangle.fill"), ("9", "Werkzaamheden", "wrench.and.screwdriver.fill")]
+        let buttons = kinds.map { k in
+            CPGridButton(titleVariants: [k.1], image: UIImage(systemName: k.2) ?? UIImage()) { [weak self] _ in
+                let side = CPActionSheetTemplate(title: k.1, message: "Waar staat het?", actions: [
+                    CPAlertAction(title: "Op mijn weg", style: .default) { _ in CarState.shared.js("report", k.0 + "|0") },
+                    CPAlertAction(title: "Aan de overkant", style: .default) { _ in CarState.shared.js("report", k.0 + "|1") },
+                    CPAlertAction(title: "Annuleer", style: .cancel) { _ in }
+                ])
+                self?.interfaceController?.popToRootTemplate(animated: true) { _, _ in
+                    self?.interfaceController?.presentTemplate(side, animated: true, completion: nil)
+                }
+            }
+        }
+        interfaceController?.pushTemplate(CPGridTemplate(title: "Melden", gridButtons: buttons), animated: true, completion: nil)
+    }
+
+    @available(iOS 18.0, *)
+    func laneGuidance(_ code: String) -> CPLaneGuidance? {
+        var lanes: [CPLane] = []
+        for part in code.split(separator: ";") {
+            let halves = part.split(separator: ">", omittingEmptySubsequences: false)
+            let angles = (halves.first ?? "").split(separator: "/").compactMap { Double($0) }.map { Measurement(value: $0, unit: UnitAngle.degrees) }
+            if halves.count > 1, let f = Double(halves[1]) {
+                let others = angles.filter { $0.value != f }
+                lanes.append(CPLane(angles: others, highlightedAngle: Measurement(value: f, unit: UnitAngle.degrees), isPreferred: true))
+            } else if !angles.isEmpty {
+                lanes.append(CPLane(angles: angles))
+            }
+        }
+        guard lanes.count > 1 else { return nil }
+        let g = CPLaneGuidance()
+        g.lanes = lanes
+        g.instructionVariants = ["Volg de aangegeven rijstrook"]
+        return g
     }
 
     // Bestemming kiezen op het autoscherm: favorieten en recent, met zoeken
@@ -304,7 +440,12 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         let s = CarState.shared
         mapVC?.update(state: s)
         guard let mapTemplate = mapTemplate else { return }
-        let state = panning ? "pan" : (s.navigating ? "nav" : "vrij")
+        if s.navigating, previewTrip != nil {
+            mapTemplate.hideTripPreviews()
+            previewTrip = nil
+            mapVC?.follow = true
+        }
+        let state = panning ? "pan" : (s.navigating ? "nav" : (previewTrip != nil ? "kies" : "vrij"))
         if barState != state {
             barState = state
             if panning {
@@ -313,8 +454,17 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
                     self?.mapTemplate?.dismissPanningInterface(animated: true)
                 }]
             } else if s.navigating {
-                mapTemplate.leadingNavigationBarButtons = []
+                mapTemplate.leadingNavigationBarButtons = [CPBarButton(title: "Melden") { [weak self] _ in self?.showReport() }]
                 mapTemplate.trailingNavigationBarButtons = [CPBarButton(title: "Stop") { _ in CarState.shared.js("stop") }]
+            } else if previewTrip != nil {
+                mapTemplate.leadingNavigationBarButtons = []
+                mapTemplate.trailingNavigationBarButtons = [CPBarButton(title: "Annuleer") { [weak self] _ in
+                    self?.mapTemplate?.hideTripPreviews()
+                    self?.previewTrip = nil
+                    self?.mapVC?.follow = true
+                    CarState.shared.js("cancel")
+                    self?.refresh()
+                }]
             } else {
                 mapTemplate.leadingNavigationBarButtons = [CPBarButton(title: "Bestemming") { [weak self] _ in self?.showPlaces() }]
                 mapTemplate.trailingNavigationBarButtons = []
@@ -336,14 +486,24 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
             }
             guard let session = session, let trip = trip else { return }
             let toTurn = CPTravelEstimates(distanceRemaining: Measurement(value: s.distM, unit: UnitLength.meters), timeRemaining: 0)
-            if s.maneuverKey != lastKey {
+            let key = s.maneuverKey + "|" + s.lanes
+            if key != lastKey {
                 let m = CPManeuver()
                 m.instructionVariants = [s.text]
                 m.symbolImage = UIImage(systemName: s.symbol)
                 m.initialTravelEstimates = toTurn
+                if #available(iOS 18.0, *) {
+                    if let g = laneGuidance(s.lanes) {
+                        m.linkedLaneGuidance = g
+                        session.add([g])
+                        session.currentLaneGuidance = g
+                    } else {
+                        session.currentLaneGuidance = nil
+                    }
+                }
                 session.upcomingManeuvers = [m]
                 maneuver = m
-                lastKey = s.maneuverKey
+                lastKey = key
             }
             if let m = maneuver {
                 session.updateEstimates(toTurn, for: m)

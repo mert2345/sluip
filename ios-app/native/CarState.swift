@@ -17,6 +17,16 @@ final class CarState {
     var remS: Double = 0
     var leftM: Double = 0
     var onChange: (() -> Void)?
+    // Rijstroken ("0;0/90>90": per strook de richtingen, na > de te volgen richting), meldingen op de kaart, routekeuze en waarschuwingen
+    var lanes = ""
+    var marks: [(String, CLLocationCoordinate2D)] = []
+    var marksVersion = 0
+    var preview = false
+    var options: [(String, String)] = []
+    var optionsDest = ""
+    var optionsCoord: CLLocationCoordinate2D?
+    var onOptions: (() -> Void)?
+    var onAlert: ((String, String, String) -> Void)?
     // Bestemmingen en zoekresultaten uit de webapp, en opdrachten terug naar de webapp
     var places: [(String, String)] = []
     var webReady = false

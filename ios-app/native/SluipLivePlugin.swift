@@ -13,6 +13,9 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "route", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pos", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "places", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "marks", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "alert", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "options", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "results", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise)
     ]
@@ -39,6 +42,51 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
         car.places = pairs(call)
         car.webReady = call.getBool("ready") ?? true
         car.changed()
+        call.resolve()
+    }
+
+    private func coords(_ raw: [Any]) -> [CLLocationCoordinate2D] {
+        var pts: [CLLocationCoordinate2D] = []
+        var i = 0
+        while i + 1 < raw.count {
+            if let la = (raw[i] as? Double) ?? (raw[i] as? NSNumber)?.doubleValue,
+               let lo = (raw[i + 1] as? Double) ?? (raw[i + 1] as? NSNumber)?.doubleValue {
+                pts.append(CLLocationCoordinate2D(latitude: la, longitude: lo))
+            }
+            i += 2
+        }
+        return pts
+    }
+
+    // Flitsers, werkzaamheden en eigen meldingen als punten op de autokaart
+    @objc func marks(_ call: CAPPluginCall) {
+        let kinds = (call.getArray("k") ?? []).map { ($0 as? String) ?? "let" }
+        let pts = coords(call.getArray("p") ?? [])
+        let car = CarState.shared
+        car.marks = Array(zip(kinds, pts))
+        car.marksVersion += 1
+        car.changed()
+        call.resolve()
+    }
+
+    // Waarschuwing op het autoscherm (tegelijk met de gesproken melding)
+    @objc func alert(_ call: CAPPluginCall) {
+        let t = call.getString("title") ?? "", s = call.getString("sub") ?? "", k = call.getString("kind") ?? "let"
+        DispatchQueue.main.async { CarState.shared.onAlert?(t, s, k) }
+        call.resolve()
+    }
+
+    // Routekeuze op het autoscherm
+    @objc func options(_ call: CAPPluginCall) {
+        let car = CarState.shared
+        car.options = pairs(call)
+        car.optionsDest = call.getString("dest") ?? "Bestemming"
+        if let la = call.getDouble("lat"), let lo = call.getDouble("lon") { car.optionsCoord = CLLocationCoordinate2D(latitude: la, longitude: lo) }
+        car.route = coords(call.getArray("pts") ?? [])
+        car.routeVersion += 1
+        car.preview = true
+        car.dest = car.optionsDest
+        DispatchQueue.main.async { car.onOptions?(); car.onChange?() }
         call.resolve()
     }
 
@@ -104,6 +152,7 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
         let car = CarState.shared
         car.route = pts
         car.routeVersion += 1
+        car.preview = call.getBool("preview") ?? false
         car.dest = call.getString("dest") ?? car.dest
         car.changed()
         call.resolve()
@@ -119,6 +168,7 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
         if let v = call.getDouble("distM") { car.distM = v }
         if let v = call.getDouble("remS") { car.remS = v }
         if let v = call.getDouble("leftM") { car.leftM = v }
+        if let l = call.getString("lanes") { car.lanes = l }
         car.changed()
         call.resolve()
     }
@@ -126,6 +176,8 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func end(_ call: CAPPluginCall) {
         let car = CarState.shared
         car.navigating = false
+        car.lanes = ""
+        car.preview = false
         car.route = []
         car.routeVersion += 1
         car.changed()

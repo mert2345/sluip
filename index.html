@@ -289,7 +289,7 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='10 dec 13:30';let newVer='';
+const VER='10 dec 17:00';let newVer='';
 /* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
 const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
 const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
@@ -1096,9 +1096,10 @@ function navSheet(){
 let rawInc=[],rawCam=[],alerts=[],hazM=[],incT=0,camT=0,alertSaid={},secsOn=[],secState={};
 function mapAlerts(){
   hazM.forEach(m=>m.remove());hazM=[];alerts=[];
-  if(!navigating||!active)return;
+  if(!navigating||!active){carMarks();return;}
   secsOn=secsOnRoute(active,rawCam.secs);
   alerts=onRoute(active,rawInc.concat(rawCam,ownReports())).concat(secsOn.map(q=>({id:q.id,cat:'sec',lat:q.lat,lon:q.lon,off:q.a,max:q.max}))).sort((a,b)=>a.off-b.off);
+  carMarks();
   alerts.filter(a=>!a.own).slice(0,80).forEach(a=>hazM.push(new maplibregl.Marker({element:mkEl('<div class="haz'+(/cam|sec|mob|pol|flex/.test(a.cat)?' cam':'')+'">'+catIco(a.cat)+'</div>')}).setLngLat([a.lon,a.lat]).addTo(map)));
 }
 async function refreshAlerts(force){
@@ -1199,7 +1200,7 @@ function navUpdate(){
   const al=alerts.find(a=>a.off>curLoc.off-15&&a.off-curLoc.off<1500&&(a.cat!==6||a.delay>=120)),ab=$('alert');
   if(al){const ad=Math.max(0,al.off-curLoc.off),nm=(al.old?(al.cat==='mob'?'Hier flitsten ze eerder':'Hier stond eerder politie'):CAT[al.cat][0])+(al.max?' '+al.max:'');
     ab.innerHTML=alHtml(al.cat,nm+' · '+fmtKm(ad));ab.className=/cam|sec/.test(al.cat)&&al.max&&v*3.6>al.max+3?'red':'';ab.style.display='block';
-    if(!alertSaid[al.id]&&ad<(v>22?1000:500)){alertSaid[al.id]=1;say('Let op, '+(al.old?nm.toLowerCase():CAT[al.cat][0].toLowerCase())+' over '+sayDist(Math.max(50,ad)));}
+    if(!alertSaid[al.id]&&ad<(v>22?1000:500)){alertSaid[al.id]=1;say('Let op, '+(al.old?nm.toLowerCase():CAT[al.cat][0].toLowerCase())+' over '+sayDist(Math.max(50,ad)));if(CAP)nat('SluipLive','alert',{title:nm,sub:'over '+fmtKm(ad),kind:carKind(al.cat)}).catch(()=>{});}
   }else ab.style.display='none';
   /* binnen een trajectcontrole: je gemiddelde snelheid sinds het begin bijhouden */
   const sc=secsOn.find(q=>curLoc.off>=q.a&&curLoc.off<=q.b);
@@ -1221,7 +1222,7 @@ function navUpdate(){
   /* rijstroken: tonen zodra je op het stuk rijdt, of er binnen 250 m aankomt */
   const sec=laneAt(active,curLoc.off)||active.lanes.find(q=>q.a>curLoc.off&&q.a-curLoc.off<250);
   const show=sec&&sec.lanes.length>1&&sec.lanes.some(l=>l.follow)?sec:null;
-  if(show!==laneKey){laneKey=show;$('lanes').innerHTML=show?laneHtml(show):'';$('lanes').style.display=show?'flex':'none';}
+  if(show!==laneKey){carLanes=show?show.lanes.map(l=>l.dirs.map(d=>ANG[d]??0).join('/')+(l.follow?'>'+(ANG[l.follow]??0):'')).join(';'):'';laneKey=show;$('lanes').innerHTML=show?laneHtml(show):'';$('lanes').style.display=show?'flex':'none';}
   /* spraak in stappen: ver vooraf, kort vooraf en op het moment zelf */
   const stages=v>22?[2000,1000,400]:v>12?[800,300]:[300],now=Math.max(35,v*3.5);
   let lvl=null;if(d<=now)lvl=0;else for(const q of stages)if(d<=q&&d>=q*.55)lvl=q;
@@ -1242,24 +1243,35 @@ function liveUpdate(x,d,rem,left){if(!CAP||!x)return;
   st.text=/^ARRIVE/.test(x.man)?'Bestemming: '+dest.name:cap(phrase(x))+(x.street&&!phrase(x).includes(x.street)?' · '+x.street:'');carSend(d,rem,left);
   const k=st.symbol+st.dist+st.road+st.eta,now=Date.now();if(k===liveKey||now-liveT<2000)return;liveKey=k;liveT=now;nat('SluipLive','update',st).catch(()=>{});}
 /* CarPlay-scherm (iPhone-app): route één keer per route, positie en afstanden bij elke meting */
-let carKey=null,carT=0;
+let carKey=null,carT=0,carLanes='';
 function carSend(d,rem,left){if(!CAP)return;const now=Date.now();
   if(active){const k=active.created+'|'+active.len+'|'+(active.guide||'');if(k!==carKey){carKey=k;const n=active.pts.length,step=Math.max(1,Math.ceil(n/900)),pts=[];
     for(let i=0;i<n;i+=step)pts.push(+active.pts[i].lat.toFixed(5),+active.pts[i].lon.toFixed(5));pts.push(active.pts[n-1].lat,active.pts[n-1].lon);nat('SluipLive','route',{pts,dest:dest?dest.name:''}).catch(()=>{});}}
   if(!pos||now-carT<900)return;carT=now;const h=pos.heading!=null?pos.heading:(active&&curLoc?pointAt(active,curLoc.off+12).brg:null),o={lat:pos.lat,lon:pos.lon};
-  if(h!=null)o.heading=h;if(d!=null){o.distM=Math.round(d);o.remS=Math.round(rem);o.leftM=Math.round(left);}nat('SluipLive','pos',o).catch(()=>{});}
+  if(h!=null)o.heading=h;if(d!=null){o.distM=Math.round(d);o.remS=Math.round(rem);o.leftM=Math.round(left);o.lanes=carLanes;}nat('SluipLive','pos',o).catch(()=>{});}
 /* CarPlay: bestemming kiezen, zoeken en stoppen vanaf het autoscherm */
 let carList=[],carFound=[];
 function carPlaces(){if(!CAP)return;carList=[];['home','work'].forEach(k=>{if(favs[k])carList.push({t:k==='home'?'Thuis':'Werk',s:favs[k].name,p:favs[k]});});
   recents.forEach(q=>carList.push({t:q.name,s:'Recent',p:q}));nat('SluipLive','places',{items:carList.map(x=>({t:x.t,s:x.s})),ready:!!cfg.key}).catch(()=>{});}
+const carKind=c=>/cam|sec|flex|mob/.test(c)?'cam':c==='pol'?'pol':[7,8,9].includes(+c)?'werk':'let';
+function carMarks(){if(!CAP)return;const l=alerts.filter(a=>a.lat!=null).slice(0,80);
+  nat('SluipLive','marks',{k:l.map(a=>carKind(a.cat)),p:l.flatMap(a=>[+a.lat.toFixed(5),+a.lon.toFixed(5)])}).catch(()=>{});}
+/* route kiezen op het autoscherm: opties doorsturen, voorbeeld tonen, starten of annuleren */
+function carRoutePts(r){const n=r.pts.length,step=Math.max(1,Math.ceil(n/900)),pts=[];for(let i=0;i<n;i+=step)pts.push(+r.pts[i].lat.toFixed(5),+r.pts[i].lon.toFixed(5));pts.push(r.pts[n-1].lat,r.pts[n-1].lon);return pts;}
+function carOptions(){if(!CAP||!options.length||!dest)return;carKey=null;
+  nat('SluipLive','options',{dest:dest.name,lat:dest.lat,lon:dest.lon,items:options.slice(0,4).map((r,i)=>({t:fmtMin(r.pred)+' · '+fmtKm(r.len),s:(i===0?'Snelste':(r.label||'Alternatief '+i))+(r.delay>60?' · +'+fmtMin(r.delay)+' file':'')+(tollText(r.toll)?' · '+tollText(r.toll):'')})),pts:carRoutePts(options[sel])}).catch(()=>{});}
 async function carGo(p){if(navigating)stopNav(false);if(!pos)return;addingStop=false;await chooseDest({name:p.name,lat:p.lat,lon:p.lon});
-  if(!navigating&&sheetMode==='options'&&options.length&&dest&&dest.lat===p.lat)startNav();}
+  if(!navigating&&sheetMode==='options'&&options.length&&dest&&dest.lat===p.lat)carOptions();}
 window.sluipCar=(cmd,arg)=>{try{
   if(cmd==='go'&&carList[arg])carGo(carList[arg].p);
   else if(cmd==='goResult'&&carFound[arg])carGo(carFound[arg]);
   else if(cmd==='search')searchPlaces(String(arg),pos).then(r=>{carFound=r;nat('SluipLive','results',{q:String(arg),items:r.map(x=>({t:x.name,s:x.sub||''}))}).catch(()=>{});}).catch(()=>nat('SluipLive','results',{q:String(arg),items:[]}).catch(()=>{}));
   else if(cmd==='stop'){if(navigating)stopNav(false);}
   else if(cmd==='places')carPlaces();
+  else if(cmd==='select'){if(!navigating&&options[arg]){sel=arg;draw();if(sheetMode==='options')showOptions();nat('SluipLive','route',{pts:carRoutePts(options[sel]),dest:dest?dest.name:'',preview:true}).catch(()=>{});}}
+  else if(cmd==='start'){if(!navigating&&options[arg]){sel=arg;startNav();}}
+  else if(cmd==='cancel'){if(!navigating){store.set('sluip.plan',null);clearAll();nat('SluipLive','route',{pts:[],dest:''}).catch(()=>{});}}
+  else if(cmd==='report'){const q=String(arg).split('|'),k=isNaN(+q[0])?q[0]:+q[0];if(pos&&CAT[k]){addReport(k,{lat:pos.lat,lon:pos.lon,heading:pos.heading!=null?pos.heading:(active&&curLoc&&curLoc.d<60?pointAt(active,curLoc.off+12).brg:null)},+q[1]||0);say('Gemeld.');drawOwn();mapAlerts();}}
 }catch(e){}};
 function liveEnd(){liveKey='';carKey=null;if(CAP)nat('SluipLive','end').catch(()=>{});}
 function stopNav(arrived){liveEnd();

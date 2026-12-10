@@ -20,21 +20,19 @@ class SluipViewController: CAPBridgeViewController {
         NSLog("SLUIPTEST capacitorDidLoad bridge=%@ webView=%@", String(describing: bridge != nil), String(describing: webView != nil))
         bridge?.registerPluginInstance(SluipLivePlugin())
         #if targetEnvironment(simulator)
-        // Alleen in de simulator: de koppeling webapp -> CarPlay proefdraaien met een vaste testroute.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
-            let js = """
-            try {
-              const info = 'Capacitor=' + (typeof window.Capacitor) + ' native=' + (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) + ' CAP=' + (typeof CAP !== 'undefined' && !!CAP) + ' nat=' + (typeof nat) + ' VER=' + (typeof VER !== 'undefined' ? VER : '?');
-              const r = await window.Capacitor.nativePromise('SluipLive', 'route', {pts: [37.7860,-122.4125,37.7866,-122.4078,37.7885,-122.4082,37.7892,-122.4030], dest: 'Testbestemming'});
-              const u = await window.Capacitor.nativePromise('SluipLive', 'update', {symbol: 'arrow.turn.up.right', dist: '350 m', road: 'Geary Street', eta: '12:00', left: '5 min', dest: 'Testbestemming', text: 'Sla rechtsaf · Geary Street', distM: 350, remS: 300, leftM: 2100});
-              return info + ' route=' + JSON.stringify(r) + ' update=' + JSON.stringify(u);
-            } catch (e) { return 'fout: ' + e + ' ' + (e && e.message); }
-            """
-            NSLog("SLUIPTEST proef start self=%@ webView=%@ url=%@", String(describing: self != nil), String(describing: self?.webView != nil), String(describing: self?.webView?.url))
-            self?.webView?.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
-                NSLog("SLUIPTEST %@", String(describing: result))
+        // Alleen in de simulator: de koppeling webapp -> CarPlay proefdraaien met vaste testgegevens.
+        NSLog("SLUIPTEST capacitorDidLoad bridge=%@ webView=%@", String(describing: bridge != nil), String(describing: webView != nil))
+        let pts = "[37.7860,-122.4125,37.7866,-122.4078,37.7885,-122.4082,37.7892,-122.4030]"
+        func run(_ after: Double, _ name: String, _ js: String) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in
+                self?.webView?.callAsyncJavaScript("try { const r = await (async () => { " + js + " })(); return JSON.stringify(r); } catch (e) { return 'fout: ' + e + ' ' + (e && e.message); }", arguments: [:], in: nil, in: .page) { result in
+                    NSLog("SLUIPTEST %@ %@", name, String(describing: result))
+                }
             }
         }
+        run(14, "opties", "return await window.Capacitor.nativePromise('SluipLive','options',{dest:'Testbestemming',lat:37.7892,lon:-122.4030,items:[{t:'8 min · 6,2 km',s:'Snelste · geen tol'},{t:'11 min · 6,0 km',s:'Alternatief 1 · +2 min file'}],pts:\(pts)});")
+        run(34, "rit", "await window.Capacitor.nativePromise('SluipLive','route',{pts:\(pts),dest:'Testbestemming'}); await window.Capacitor.nativePromise('SluipLive','marks',{k:['cam','werk','pol'],p:[37.7866,-122.4078,37.7885,-122.4082,37.7863,-122.4100]}); await window.Capacitor.nativePromise('SluipLive','pos',{lat:37.7861,lon:-122.4118,heading:80,distM:350,remS:300,leftM:2100,lanes:'-90>-90;0;0/90>90;90>90'}); return await window.Capacitor.nativePromise('SluipLive','update',{symbol:'arrow.turn.up.right',dist:'350 m',road:'Geary Street',eta:'12:00',left:'5 min',dest:'Testbestemming',text:'Sla rechtsaf · Geary Street',distM:350,remS:300,leftM:2100});")
+        run(46, "melding", "return await window.Capacitor.nativePromise('SluipLive','alert',{title:'Flitser 50',sub:'over 570 m',kind:'cam'});")
         #endif
     }
 }
