@@ -145,7 +145,7 @@ button svg,.rec svg,.al svg{flex:0 0 auto}
 .navbar .eta b{font-family:var(--num);font-size:30px;font-weight:700;color:var(--acc)}
 .navbar .nb{display:flex;gap:8px}
 .navbar .nb button{width:50px;height:50px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center}
-#speedo{left:18px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:1001;width:auto;height:auto;border:0;border-radius:0;background:transparent;box-shadow:none;text-align:left}
+#speedo{left:18px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:1001;width:auto;height:auto;border:0;border-radius:14px;padding:8px 12px;background:rgba(15,20,23,.85);box-shadow:none;text-align:left}
 #speedo[style*="block"]{display:grid!important;grid-template-columns:auto auto;column-gap:10px;align-items:center}
 #speedo b{grid-column:1;margin:0;font-family:var(--num);font-size:40px;font-weight:700}
 #speedo small{grid-column:1;font-size:12px;margin-top:4px}
@@ -1261,7 +1261,8 @@ function carSend(d,rem,left){if(!CAP)return;const now=Date.now();
   if(active){const k=active.created+'|'+active.len+'|'+(active.guide||'');if(k!==carKey){carKey=k;const n=active.pts.length,step=Math.max(1,Math.ceil(n/900)),pts=[];
     for(let i=0;i<n;i+=step)pts.push(+active.pts[i].lat.toFixed(5),+active.pts[i].lon.toFixed(5));pts.push(active.pts[n-1].lat,active.pts[n-1].lon);nat('SluipLive','route',{pts,dest:dest?dest.name:''}).catch(()=>{});}}
   if(!pos||now-carT<900)return;carT=now;const h=pos.heading!=null?pos.heading:(active&&curLoc?pointAt(active,curLoc.off+12).brg:null),o={lat:pos.lat,lon:pos.lon};
-  if(h!=null)o.heading=h;if(d!=null){o.distM=Math.round(d);o.remS=Math.round(rem);o.leftM=Math.round(left);o.lanes=carLanes;}nat('SluipLive','pos',o).catch(()=>{});}
+  if(h!=null)o.heading=h;if(d!=null){o.distM=Math.round(d);o.remS=Math.round(rem);o.leftM=Math.round(left);o.lanes=carLanes;
+    const lim=active&&curLoc?active.limits.find(q=>curLoc.off>=q.a&&curLoc.off<=q.b):null;o.spd=Math.round((pos.speed||0)*3.6);o.lim=lim?lim.v:0;}nat('SluipLive','pos',o).catch(()=>{});}
 /* CarPlay: bestemming kiezen, zoeken en stoppen vanaf het autoscherm */
 let carList=[],carFound=[],carStations=[],carDep=[];
 function carPlaces(){if(!CAP)return;carList=[];['home','work'].forEach(k=>{if(favs[k])carList.push({t:k==='home'?'Thuis':'Werk',s:favs[k].name,p:favs[k]});});
