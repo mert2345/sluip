@@ -8,8 +8,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Sluip">
 <meta name="theme-color" content="#0e131d">
+<meta name="referrer" content="strict-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: blob:; worker-src 'self' blob:; child-src 'self' blob:; upgrade-insecure-requests">
 <title>Sluip – slimme routes</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css" integrity="sha384-K282sW/zFjTkrjR/+yr1H+gCukuy4OEYrkXRybV88g7pk+kZZYpNV6SAV59NcgFg" crossorigin="anonymous">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -236,18 +238,18 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
 <div id="modal">
   <h2>Instellingen</h2>
   <h3>TomTom API-sleutel</h3>
-  <input id="key" type="password" placeholder="Plak hier je sleutel">
-  <p class="sm mut">Gratis aan te maken op <a href="https://developer.tomtom.com" target="_blank" rel="noopener">developer.tomtom.com</a> (geen creditcard nodig). De sleutel blijft alleen op dit toestel staan.</p>
+  <input id="key" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="Plak hier je sleutel">
+  <p class="sm mut">Gratis aan te maken op <a href="https://developer.tomtom.com" target="_blank" rel="noopener">developer.tomtom.com</a> (geen creditcard nodig). De sleutel blijft in de opslag van dit toestel en gaat bij elk verzoek naar TomTom, niet naar een server van Sluip. Gebruik een eigen sleutel; scripts op deze pagina kunnen hem lezen.</p>
   <h3>Extra verkeersbronnen (optioneel)</h3>
-  <input id="hereKey" type="password" placeholder="HERE API-sleutel">
-  <input id="googleKey" type="password" placeholder="Google Routes API-sleutel" style="margin-top:8px">
+  <input id="hereKey" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="HERE API-sleutel">
+  <input id="googleKey" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="Google Routes API-sleutel" style="margin-top:8px">
   <p class="sm mut">Met een extra sleutel vraagt de app dezelfde rit ook daar op en legt de routes naast elkaar. HERE (<a href="https://developer.here.com" target="_blank" rel="noopener">developer.here.com</a>) levert ook de tolkosten. Google (Routes API in <a href="https://console.cloud.google.com" target="_blank" rel="noopener">Google Cloud</a>) vraagt een betaalaccount met creditcard.</p>
   <div id="srcStats" class="sm"></div>
   <div id="srcDiag" class="sm mut"></div>
   <div id="ttUse" class="sm mut"></div>
   <h3>Route vertellen met AI (optioneel)</h3>
-  <input id="aiKey" type="password" placeholder="Claude API-sleutel">
-  <p class="sm mut">Zonder sleutel begrijpt de AI-knop vaste zinnen zoals "naar X via Y en Z, zonder tolwegen". Met een Claude API-sleutel (<a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>, betaald per gebruik) begrijpt hij ook vrije zinnen. Je zin gaat dan naar Anthropic.</p>
+  <input id="aiKey" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="Claude API-sleutel">
+  <p class="sm mut">Zonder sleutel begrijpt de AI-knop vaste zinnen zoals "naar X via Y en Z, zonder tolwegen". Met een Claude API-sleutel (<a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>, betaald per gebruik) begrijpt hij ook vrije zinnen. Je zin en je positie, op ongeveer een kilometer nauwkeurig, gaan dan naar Anthropic.</p>
   <h3>Route</h3>
   <label class="t">Wissel pas bij winst van <span><b id="thV"></b> min</span></label>
   <input id="th" type="range" min="1" max="10" step="1" style="width:100%;accent-color:var(--acc)">
@@ -265,6 +267,7 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
   <label class="t">Vermijd onverharde wegen <input type="checkbox" id="avUnpaved"></label>
   <h3>Wat de app geleerd heeft</h3>
   <div id="learnStats" class="sm"></div>
+  <p class="sm mut">Thuis, werk, ritten en geleerde straten staan onversleuteld op dit toestel. Een back-up bevat geen API-sleutels.</p>
   <div class="row" style="margin-top:10px"><button id="exp">Back-up maken</button><button id="imp">Back-up terugzetten</button></div>
   <input type="file" id="impFile" accept="application/json,.json" style="display:none">
   <button id="wipe" style="margin-top:8px;width:100%">Geleerde data wissen</button>
@@ -286,11 +289,11 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
 </div>
 <div id="toast"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js" integrity="sha384-KKgyz2mG25bKJ1O2PyqTJPlAF8Kw2BpDmsLTNBXslICOBvhTAyF5F0XhLWF2ZovY" crossorigin="anonymous"></script>
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='11 dec 00:10';let newVer='';
+const VER='11 dec 07:20';let newVer='';
 /* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
 const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
 const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
@@ -463,8 +466,7 @@ async function fetchAlong(route,off,kind){
   const pts=[];let last=-1e9;for(let i=0;i<route.pts.length;i++){const c=route.cum[i];if(c<off)continue;if(c>off+150000)break;if(c-last>=600){pts.push({lat:route.pts[i].lat,lon:route.pts[i].lon});last=c;}}
   if(pts.length<2)return[];
   const p=new URLSearchParams({key:cfg.key,maxDetourTime:'900',limit:'20',categorySet:kind==='ev'?'7309':'7311',language:'nl-NL'});
-  const r=await fetch('https://api.tomtom.com/search/2/searchAlongRoute/'+encodeURIComponent(kind==='ev'?'electric vehicle station':'petrol station')+'.json?'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({route:{points:pts}})});
-  if(!r.ok)throw new Error('Zoeken langs de route gaf fout '+r.status);const j=await r.json();
+  const j=await api('https://api.tomtom.com/search/2/searchAlongRoute/'+encodeURIComponent(kind==='ev'?'electric vehicle station':'petrol station')+'.json?'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({route:{points:pts}})});
   return(j.results||[]).map(x=>{const q={lat:x.position.lat,lon:x.position.lon};return{name:(x.poi&&x.poi.name)||'Station',sub:(x.address&&x.address.freeformAddress)||'',lat:q.lat,lon:q.lon,detour:x.detourTime||0,ahead:locate(route,q).off-off};}).filter(x=>x.ahead>-300).sort((a,b)=>a.ahead-b.ahead);
 }
 /* ---- aanwijzingen in eigen woorden, zoals Waze ---- */
@@ -568,7 +570,9 @@ function ttDay(){const d=new Date().toISOString().slice(0,10);if(ttUse.d!==d)ttU
 function ttCount(kind){const u=ttDay();u[kind]++;if(kind==='n'||u.t%25===0)store.set('sluip.tt',u);if(typeof window!=='undefined'&&window.ttWarn)window.ttWarn();}
 function ttFrac(){const u=ttDay();return Math.max(u.n/TT_LIM.n,u.t/TT_LIM.t);}
 function ttText(){const u=ttDay(),f=x=>x.toLocaleString('nl-NL');return'TomTom vandaag: '+f(u.n)+' van '+f(TT_LIM.n)+' aanvragen · '+f(u.t)+' van '+f(TT_LIM.t)+' kaarttegels (gratis daglimiet)';}
-async function api(url){const tom=/api\.tomtom\.com/.test(url);if(tom)ttCount('n');const r=await fetch(url);
+async function api(url,opt){const tom=/api\.tomtom\.com/.test(url);
+  if(tom){const u=ttDay();if(u.n>=TT_LIM.n)throw Object.assign(new Error('Gratis daglimiet van TomTom bereikt – morgen werkt het weer'),{status:429});ttCount('n');}
+  const r=await fetch(url,opt);
   if(tom&&r.status===403){const b=await r.clone().text().catch(()=>'');if(/limit|quota/i.test(b)){const u=ttDay();u.n=Math.max(u.n,TT_LIM.n);store.set('sluip.tt',u);throw Object.assign(new Error('Gratis daglimiet van TomTom bereikt – morgen werkt het weer'),{status:429});}}
   if(!r.ok)throw Object.assign(new Error(r.status===403?'API-sleutel geweigerd – controleer hem bij Instellingen':r.status===429?'Daglimiet van TomTom bereikt':'TomTom gaf fout '+r.status+(r.status>=500?' (storing aan hun kant – probeer het zo nog eens)':'')),{status:r.status});return r.json();}
 /* ---- route vertellen: zin -> bestemming, tussenpunten en wat te vermijden ---- */
@@ -655,8 +659,8 @@ async function tomtomGuide(r){
   try{const step=Math.max(1,Math.ceil(r.pts.length/1500)),sp=[];for(let i=0;i<r.pts.length;i+=step)sp.push({latitude:r.pts[i].lat,longitude:r.pts[i].lon});
     const a=r.pts[0],b=r.pts[r.pts.length-1];sp.push({latitude:b.lat,longitude:b.lon});
     const q=new URLSearchParams({key:cfg.key,traffic:'true',travelMode:'car',instructionsType:'text',language:'nl-NL'});['lanes','speedLimit'].forEach(x=>q.append('sectionType',x));
-    ttCount('n');const res=await fetch('https://api.tomtom.com/routing/1/calculateRoute/'+a.lat+','+a.lon+':'+b.lat+','+b.lon+'/json?'+q,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({supportingPoints:sp})});
-    if(!res.ok)throw new Error('fout '+res.status);const j=await res.json(),g=j.routes&&j.routes[0]&&parseRoute(j.routes[0],r.created);
+    const j=await api('https://api.tomtom.com/routing/1/calculateRoute/'+a.lat+','+a.lon+':'+b.lat+','+b.lon+'/json?'+q,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({supportingPoints:sp})});
+    const g=j.routes&&j.routes[0]&&parseRoute(j.routes[0],r.created);
     if(!g||Math.abs(g.len-r.len)/r.len>.05){r.guide='afwijkend';return false;}
     Object.assign(r,{pts:g.pts,cum:g.cum,len:g.len,ins:g.ins,all:g.all,lanes:g.lanes,limits:g.limits,tt:g.tt,ix:null,guide:'TomTom'});return true;
   }catch(e){r.guide='mislukt ('+e.message+')';return false;}}
@@ -682,11 +686,16 @@ async function fetchRoutes(from,to,o={}){
       throw e;}}
   return rescore((j.routes||[]).map(r=>parseRoute(r,o.departAt||Date.now())));
 }
+const searchCache=new Map();
 async function searchPlaces(q,near){
+  q=String(q||'').trim().slice(0,120);if(q.length<3)return[];
+  const ck=q.toLowerCase()+'|'+(near?near.lat.toFixed(2)+','+near.lon.toFixed(2):'');
+  const hit=searchCache.get(ck);if(hit&&Date.now()-hit.t<60000)return hit.v;
   const p=new URLSearchParams({key:cfg.key,limit:'8',language:'nl-NL',typeahead:'true'});   // geen landenfilter: heel Europa en Turkije
   if(near){p.set('lat',near.lat);p.set('lon',near.lon);}
   const j=await api('https://api.tomtom.com/search/2/search/'+encodeURIComponent(q)+'.json?'+p);
-  return(j.results||[]).map(r=>({name:(r.poi&&r.poi.name)||r.address.freeformAddress,sub:r.address.freeformAddress,lat:r.position.lat,lon:r.position.lon}));
+  const out=(j.results||[]).map(r=>({name:(r.poi&&r.poi.name)||r.address.freeformAddress,sub:r.address.freeformAddress,lat:r.position.lat,lon:r.position.lon}));
+  searchCache.set(ck,{t:Date.now(),v:out});if(searchCache.size>40)searchCache.delete(searchCache.keys().next().value);return out;
 }
 </script>
 
@@ -929,6 +938,7 @@ $('aiX').onclick=()=>{$('ai').style.display='none';};
     r.onresult=e=>{$('aiTxt').value=e.results[0][0].transcript;};r.onend=()=>{b.textContent='Inspreken';};r.onerror=()=>{b.textContent='Inspreken';toast('Inspreken lukte niet – gebruik de microfoon op je toetsenbord');};r.start();}catch(e){toast('Inspreken lukt hier niet – gebruik de microfoon op je toetsenbord');}};})();
 $('aiGo').onclick=async()=>{
   const t=$('aiTxt').value.trim();if(!t)return;
+  if(t.length>400){toast('Die zin is te lang. Noem de bestemming, tussenpunten en wat je wilt vermijden.');return;}
   if(!pos){toast(cfg.sim?'Tik eerst op de kaart om je startpunt te kiezen':'Wacht op gps-signaal…');return;}
   if(!cfg.key){openSettings();return;}
   $('aiGo').textContent='Bezig…';let q;
@@ -1054,7 +1064,8 @@ function remind(t,pred,fin){
     nat('LocalNotifications','requestPermissions').then(()=>nat('LocalNotifications','schedule',{notifications:[{id,title,body,schedule:{at:new Date(t-600000).toISOString()}},{id:id+1,title:'Nu vertrekken naar '+fin.name,body,schedule:{at:new Date(t).toISOString()}}]}))
       .then(()=>toast('Herinnering staat: melding om '+clock(t-600000)+' en om '+clock(t),5000)).catch(()=>toast('Melding instellen lukte niet'));return;}
   const z=d=>new Date(d).toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
-  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Sluip//NL','BEGIN:VEVENT','UID:'+t+'@sluip','DTSTAMP:'+z(Date.now()),'DTSTART:'+z(t),'DTEND:'+z(t+pred*1000),'SUMMARY:'+title,'DESCRIPTION:'+body,
+  const clean=s=>String(s).replace(/[\r\n]+/g,' ').slice(0,180);
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Sluip//NL','BEGIN:VEVENT','UID:'+t+'@sluip','DTSTAMP:'+z(Date.now()),'DTSTART:'+z(t),'DTEND:'+z(t+pred*1000),'SUMMARY:'+clean(title),'DESCRIPTION:'+clean(body),
     'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+title,'TRIGGER:-PT10M','END:VALARM','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+title,'TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
   try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));a.download='vertrek-sluip.ics';document.body.appendChild(a);a.click();a.remove();
     toast('Voeg de afspraak toe aan je agenda: je krijgt dan een melding 10 minuten voor vertrek en op het moment zelf',8000);}catch(e){toast('Agenda-afspraak maken lukte niet');}
@@ -1115,7 +1126,7 @@ function mapAlerts(){
 async function refreshAlerts(force){
   if(!navigating||!active)return;
   const bb=bboxAhead(active,curLoc?curLoc.off:0,70);if(!bb)return;const now=Date.now(),jobs=[];
-  if(cfg.incidents&&cfg.key&&(force||now-incT>300000)){incT=now;jobs.push(fetchIncidents(bb).then(r=>{rawInc=r;}).catch(()=>{}));}
+  if(cfg.incidents&&cfg.key&&(force||(ttFrac()<.95&&now-incT>300000))){incT=now;jobs.push(fetchIncidents(bb).then(r=>{rawInc=r;}).catch(()=>{}));}
   if(cfg.cameras&&(force||now-camT>1200000)){camT=now;jobs.push(fetchCameras(bb).then(r=>{rawCam=r;if(!r.fresh)camT=Date.now()-1080000;}).catch(()=>{}));}   // mislukt: over 2 min opnieuw
   if(!cfg.incidents)rawInc=[];if(!cfg.cameras)rawCam=[];
   if(jobs.length){await Promise.all(jobs);mapAlerts();}
@@ -1383,7 +1394,7 @@ document.addEventListener('visibilitychange',async()=>{if(document.hidden)saveLe
 const checks=['auto','voice','traffic','rotate','side','incidents','cameras','avMotor','avToll','avFerry','avUnpaved','sim'];
 function openSettings(){
   $('key').value=cfg.key;$('aiKey').value=cfg.aiKey;$('hereKey').value=cfg.hereKey;$('googleKey').value=cfg.googleKey;$('mapStyle').value=cfg.mapStyle;
-  $('srcDiag').textContent=routeDiag();$('ttUse').textContent=ttText();$('srcStats').innerHTML=Object.keys(srcBias).filter(k=>Math.abs(srcBias[k]-1)>=.02).map(k=>k+': ritten duren gemiddeld '+Math.round(Math.abs(srcBias[k]-1)*100)+'% '+(srcBias[k]>1?'langer':'korter')+' dan voorspeld – de app corrigeert daarvoor').join('<br>');$('th').value=cfg.threshold;$('thV').textContent=cfg.threshold;checks.forEach(k=>$(k).checked=!!cfg[k]);
+  $('srcDiag').textContent=routeDiag();$('ttUse').textContent=ttText();$('srcStats').innerHTML=Object.keys(srcBias).filter(k=>Math.abs(srcBias[k]-1)>=.02).map(k=>esc(k)+': ritten duren gemiddeld '+Math.round(Math.abs(srcBias[k]-1)*100)+'% '+(srcBias[k]>1?'langer':'korter')+' dan voorspeld – de app corrigeert daarvoor').join('<br>');$('th').value=cfg.threshold;$('thV').textContent=cfg.threshold;checks.forEach(k=>$(k).checked=!!cfg[k]);
   const n=Object.keys(learn).length;let err='';
   if(trips.length){const e=trips.reduce((s,t)=>s+Math.abs(t.a-t.p),0)/trips.length;err=' · gemiddeld '+fmtMin(e)+' naast de voorspelling';}
   $('learnStats').innerHTML=Math.round(stats.km)+' km gereden met de app · '+n+' metingen (straat × richting × tijdvak)<br>'+trips.length+' afgeronde ritten'+err;
@@ -1399,7 +1410,12 @@ $('th').oninput=()=>$('thV').textContent=$('th').value;
 $('close').onclick=()=>{cfg.key=$('key').value.trim();cfg.aiKey=$('aiKey').value.trim();cfg.hereKey=$('hereKey').value.trim();cfg.googleKey=$('googleKey').value.trim();cfg.mapStyle=$('mapStyle').value;cfg.threshold=+$('th').value;checks.forEach(k=>cfg[k]=$(k).checked);store.set('sluip.cfg',cfg);applyStyle();setTiles();muteIcon();gpsChip();$('modal').style.display='none';};
 $('exp').onclick=()=>{saveLearn();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({learn,trips,stats})],{type:'application/json'}));a.download='sluip-backup.json';a.click();};
 $('imp').onclick=()=>$('impFile').click();
-$('impFile').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(j.learn){learn=j.learn;trips=j.trips||[];stats=Object.assign({km:0},j.stats);dirty=true;saveLearn();store.set('sluip.trips',trips);toast('Back-up teruggezet');openSettings();}}catch(x){toast('Dit bestand kan niet gelezen worden');}};
+$('impFile').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';
+  try{if(!f||f.size>1500000)throw new Error('groot');const j=JSON.parse(await f.text());
+    if(!j||typeof j.learn!=='object'||j.learn===null||Array.isArray(j.learn))throw new Error('vorm');
+    const km=j.stats&&typeof j.stats==='object'&&!Array.isArray(j.stats)?Number(j.stats.km)||0:0;
+    learn=j.learn;trips=Array.isArray(j.trips)?j.trips.filter(t=>t&&typeof t==='object').slice(-200):[];stats={km:Math.max(0,km)};
+    dirty=true;saveLearn();store.set('sluip.trips',trips);toast('Back-up teruggezet');openSettings();}catch(x){toast('Dit bestand kan niet gelezen worden');}};
 let wipeArmed=0;
 $('wipe').onclick=()=>{if(Date.now()-wipeArmed<4000){learn={};trips=[];stats={km:0};dirty=true;saveLearn();store.set('sluip.trips',trips);$('wipe').textContent='Geleerde data wissen';openSettings();toast('Gewist');}else{wipeArmed=Date.now();$('wipe').textContent='Tik nogmaals om alles te wissen';setTimeout(()=>$('wipe').textContent='Geleerde data wissen',4000);}};
 
