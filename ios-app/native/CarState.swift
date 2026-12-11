@@ -19,6 +19,9 @@ final class CarState {
     var onChange: (() -> Void)?
     // Rijstroken ("0;0/90>90": per strook de richtingen, na > de te volgen richting), meldingen op de kaart, routekeuze en waarschuwingen
     var lanes = ""
+    // Snelheid uit de app (terugval als de kaart zelf geen gps-snelheid heeft) en maximumsnelheid op dit stuk van de route (0 = onbekend)
+    var speedKmh = 0
+    var limitKmh = 0
     var flowKey = ""
     var marks: [(String, CLLocationCoordinate2D)] = []
     var marksVersion = 0

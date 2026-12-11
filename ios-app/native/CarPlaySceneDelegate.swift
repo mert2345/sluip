@@ -26,6 +26,11 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
     var shownMarks = -1
     var shownFlow = ""
     var markItems: [SluipMark] = []
+    // Snelheid en maximumbord linksonder, zoals #speedo in de app: niet aantikbaar, binnen het veilige gebied
+    let speedPanel = UIView()
+    let speedLabel = UILabel()
+    let limitSign = UIView()
+    let limitLabel = UILabel()
 
     static func styleURL(dark: Bool) -> URL {
         return URL(string: "https://mert2345.github.io/sluip/" + (dark ? "kaart-donker-auto.json" : "kaart-licht-auto.json"))!
@@ -41,6 +46,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         map.compassView.isHidden = true
         map.setCenter(CLLocationCoordinate2D(latitude: 52.2, longitude: 5.3), zoomLevel: 6.5, animated: false)
         view.addSubview(map)
+        setupSpeed()
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         locationManager.startUpdatingLocation()
@@ -63,7 +69,73 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         let s = CarState.shared
         s.position = l.coordinate
         if l.course >= 0 { s.heading = l.course }
+        updateSpeed(s)
         s.changed()
+    }
+
+    // Donker, half doorzichtig paneeltje met het getal, "km/u" en het ronde maximumbord (zelfde maten als #speedo en .lim in index.html)
+    func setupSpeed() {
+        speedPanel.translatesAutoresizingMaskIntoConstraints = false
+        speedPanel.isUserInteractionEnabled = false
+        speedPanel.isHidden = true
+        speedPanel.backgroundColor = UIColor(red: 15 / 255, green: 20 / 255, blue: 23 / 255, alpha: 0.85)
+        speedPanel.layer.cornerRadius = 14
+        // Space Grotesk zit niet in de app; dan het systeemlettertype met vaste cijferbreedte, zodat het getal niet verspringt
+        speedLabel.font = UIFont(name: "SpaceGrotesk-Bold", size: 40) ?? UIFont.monospacedDigitSystemFont(ofSize: 40, weight: .bold)
+        speedLabel.textColor = .white
+        speedLabel.text = "0"
+        let unit = UILabel()
+        unit.font = UIFont.systemFont(ofSize: 12)
+        unit.textColor = UIColor(red: 167 / 255, green: 176 / 255, blue: 189 / 255, alpha: 1)
+        unit.text = "km/u"
+        let column = UIStackView(arrangedSubviews: [speedLabel, unit])
+        column.axis = .vertical
+        column.alignment = .leading
+        column.spacing = 4
+        // Europees maximumbord: witte cirkel, rode rand van 4 pt (#e11), zwart getal
+        limitSign.translatesAutoresizingMaskIntoConstraints = false
+        limitSign.backgroundColor = .white
+        limitSign.layer.cornerRadius = 22
+        limitSign.layer.borderWidth = 4
+        limitSign.layer.borderColor = UIColor(red: 238 / 255, green: 17 / 255, blue: 17 / 255, alpha: 1).cgColor
+        limitSign.isHidden = true
+        limitLabel.translatesAutoresizingMaskIntoConstraints = false
+        limitLabel.font = UIFont.systemFont(ofSize: 15, weight: .heavy)
+        limitLabel.textColor = .black
+        limitSign.addSubview(limitLabel)
+        let row = UIStackView(arrangedSubviews: [column, limitSign])
+        row.translatesAutoresizingMaskIntoConstraints = false
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = 10
+        speedPanel.addSubview(row)
+        view.addSubview(speedPanel)
+        NSLayoutConstraint.activate([
+            limitSign.widthAnchor.constraint(equalToConstant: 44),
+            limitSign.heightAnchor.constraint(equalToConstant: 44),
+            limitLabel.centerXAnchor.constraint(equalTo: limitSign.centerXAnchor),
+            limitLabel.centerYAnchor.constraint(equalTo: limitSign.centerYAnchor),
+            row.topAnchor.constraint(equalTo: speedPanel.topAnchor, constant: 8),
+            row.bottomAnchor.constraint(equalTo: speedPanel.bottomAnchor, constant: -8),
+            row.leadingAnchor.constraint(equalTo: speedPanel.leadingAnchor, constant: 12),
+            row.trailingAnchor.constraint(equalTo: speedPanel.trailingAnchor, constant: -12),
+            speedPanel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 18),
+            speedPanel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20)
+        ])
+    }
+
+    // Alleen tijdens het navigeren. Snelheid uit de eigen gps van de kaart; is die onbekend (negatief), dan die uit de app.
+    func updateSpeed(_ s: CarState) {
+        speedPanel.isHidden = !s.navigating
+        guard s.navigating else { return }
+        var kmh = s.speedKmh
+        if let l = lastLocation, l.speed >= 0 { kmh = Int((l.speed * 3.6).rounded()) }
+        kmh = max(0, kmh)
+        let lim = s.limitKmh
+        speedLabel.text = String(kmh)
+        speedLabel.textColor = lim > 0 && kmh > lim + 4 ? UIColor(red: 1, green: 0.365, blue: 0.365, alpha: 1) : .white
+        limitSign.isHidden = lim <= 0
+        limitLabel.text = String(lim)
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
@@ -134,6 +206,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
 
     func update(state s: CarState) {
         guard map != nil else { return }
+        updateSpeed(s)
         if styleReady, shownRoute != s.routeVersion, let src = map.style?.source(withIdentifier: "sluip-route") as? MLNShapeSource {
             if s.route.count > 1 {
                 var coords = s.route

@@ -189,6 +189,8 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
         if let v = call.getDouble("remS") { car.remS = v }
         if let v = call.getDouble("leftM") { car.leftM = v }
         if let l = call.getString("lanes") { car.lanes = l }
+        if let v = call.getDouble("spd") { car.speedKmh = Int(v) }
+        if let v = call.getDouble("lim") { car.limitKmh = Int(v) }
         car.changed()
         call.resolve()
     }
