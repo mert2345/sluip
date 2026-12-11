@@ -26,7 +26,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
     var shownMarks = -1
     var shownFlow = ""
     var markItems: [SluipMark] = []
-    // Snelheid en maximumbord linksonder, zoals #speedo in de app: niet aantikbaar, binnen het veilige gebied
+    // Snelheid en maximumbord klein in de hoek rechtsonder, naast de kaartknoppen: niet aantikbaar
     let speedPanel = UIView()
     let speedLabel = UILabel()
     let limitSign = UIView()
@@ -79,48 +79,49 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         speedPanel.isUserInteractionEnabled = false
         speedPanel.isHidden = true
         speedPanel.backgroundColor = UIColor(red: 15 / 255, green: 20 / 255, blue: 23 / 255, alpha: 0.85)
-        speedPanel.layer.cornerRadius = 14
+        speedPanel.layer.cornerRadius = 10
         // Space Grotesk zit niet in de app; dan het systeemlettertype met vaste cijferbreedte, zodat het getal niet verspringt
-        speedLabel.font = UIFont(name: "SpaceGrotesk-Bold", size: 40) ?? UIFont.monospacedDigitSystemFont(ofSize: 40, weight: .bold)
+        speedLabel.font = UIFont(name: "SpaceGrotesk-Bold", size: 22) ?? UIFont.monospacedDigitSystemFont(ofSize: 22, weight: .bold)
         speedLabel.textColor = .white
         speedLabel.text = "0"
         let unit = UILabel()
-        unit.font = UIFont.systemFont(ofSize: 12)
+        unit.font = UIFont.systemFont(ofSize: 9)
         unit.textColor = UIColor(red: 167 / 255, green: 176 / 255, blue: 189 / 255, alpha: 1)
         unit.text = "km/u"
         let column = UIStackView(arrangedSubviews: [speedLabel, unit])
         column.axis = .vertical
-        column.alignment = .leading
-        column.spacing = 4
+        column.alignment = .center
+        column.spacing = 0
         // Europees maximumbord: witte cirkel, rode rand van 4 pt (#e11), zwart getal
         limitSign.translatesAutoresizingMaskIntoConstraints = false
         limitSign.backgroundColor = .white
-        limitSign.layer.cornerRadius = 22
-        limitSign.layer.borderWidth = 4
+        limitSign.layer.cornerRadius = 15
+        limitSign.layer.borderWidth = 3
         limitSign.layer.borderColor = UIColor(red: 238 / 255, green: 17 / 255, blue: 17 / 255, alpha: 1).cgColor
         limitSign.isHidden = true
         limitLabel.translatesAutoresizingMaskIntoConstraints = false
-        limitLabel.font = UIFont.systemFont(ofSize: 15, weight: .heavy)
+        limitLabel.font = UIFont.systemFont(ofSize: 11, weight: .heavy)
         limitLabel.textColor = .black
         limitSign.addSubview(limitLabel)
         let row = UIStackView(arrangedSubviews: [column, limitSign])
         row.translatesAutoresizingMaskIntoConstraints = false
         row.axis = .horizontal
         row.alignment = .center
-        row.spacing = 10
+        row.spacing = 6
         speedPanel.addSubview(row)
         view.addSubview(speedPanel)
         NSLayoutConstraint.activate([
-            limitSign.widthAnchor.constraint(equalToConstant: 44),
-            limitSign.heightAnchor.constraint(equalToConstant: 44),
+            limitSign.widthAnchor.constraint(equalToConstant: 30),
+            limitSign.heightAnchor.constraint(equalToConstant: 30),
             limitLabel.centerXAnchor.constraint(equalTo: limitSign.centerXAnchor),
             limitLabel.centerYAnchor.constraint(equalTo: limitSign.centerYAnchor),
-            row.topAnchor.constraint(equalTo: speedPanel.topAnchor, constant: 8),
-            row.bottomAnchor.constraint(equalTo: speedPanel.bottomAnchor, constant: -8),
-            row.leadingAnchor.constraint(equalTo: speedPanel.leadingAnchor, constant: 12),
-            row.trailingAnchor.constraint(equalTo: speedPanel.trailingAnchor, constant: -12),
-            speedPanel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 18),
-            speedPanel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20)
+            row.topAnchor.constraint(equalTo: speedPanel.topAnchor, constant: 4),
+            row.bottomAnchor.constraint(equalTo: speedPanel.bottomAnchor, constant: -4),
+            row.leadingAnchor.constraint(equalTo: speedPanel.leadingAnchor, constant: 8),
+            row.trailingAnchor.constraint(equalTo: speedPanel.trailingAnchor, constant: -8),
+            // rechts in het veilige gebied: dat eindigt links van de kaartknoppen, dus het paneeltje staat in de hoek ernaast
+            speedPanel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -6),
+            speedPanel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -6)
         ])
     }
 
@@ -630,6 +631,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         completionHandler()
     }
 
+    // Afstand zoals in de app: vanaf 1 km in kilometers met één decimaal (boven 10 km hele kilometers), daaronder in meters
+    func distance(_ meters: Double) -> Measurement<UnitLength> {
+        if meters >= 10000 { return Measurement(value: (meters / 1000).rounded(), unit: UnitLength.kilometers) }
+        if meters >= 1000 { return Measurement(value: (meters / 100).rounded() / 10, unit: UnitLength.kilometers) }
+        let step: Double = meters >= 300 ? 50 : 10
+        return Measurement(value: max(0, (meters / step).rounded() * step), unit: UnitLength.meters)
+    }
+
     func refresh() {
         let s = CarState.shared
         mapVC?.update(state: s)
@@ -680,7 +689,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
                 lastKey = ""
             }
             guard let session = session, let trip = trip else { return }
-            let toTurn = CPTravelEstimates(distanceRemaining: Measurement(value: s.distM, unit: UnitLength.meters), timeRemaining: 0)
+            let toTurn = CPTravelEstimates(distanceRemaining: distance(s.distM), timeRemaining: 0)
             let key = s.maneuverKey + "|" + s.lanes
             if key != lastKey {
                 let m = CPManeuver()
@@ -703,7 +712,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
             if let m = maneuver {
                 session.updateEstimates(toTurn, for: m)
             }
-            let total = CPTravelEstimates(distanceRemaining: Measurement(value: s.leftM, unit: UnitLength.meters), timeRemaining: s.remS)
+            let total = CPTravelEstimates(distanceRemaining: distance(s.leftM), timeRemaining: s.remS)
             mapTemplate.updateEstimates(total, for: trip)
         } else if let session = session {
             session.finishTrip()
