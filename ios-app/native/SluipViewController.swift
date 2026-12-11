@@ -17,7 +17,6 @@ enum SluipWeb {
 // Registreert de eigen plugin bij het laden van de webweergave.
 class SluipViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
-        NSLog("SLUIPTEST capacitorDidLoad bridge=%@ webView=%@", String(describing: bridge != nil), String(describing: webView != nil))
         bridge?.registerPluginInstance(SluipLivePlugin())
         #if targetEnvironment(simulator)
         // Alleen in de simulator: de koppeling webapp -> CarPlay proefdraaien met vaste testgegevens.

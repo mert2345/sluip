@@ -45,6 +45,8 @@ final class CarState {
     var runJS: ((String) -> Void)?
 
     func js(_ command: String, _ arg: Any? = nil) {
+        // Alleen een vaste opdrachtnaam: die komt in een JavaScript-string terecht.
+        guard command.range(of: #"^[A-Za-z][A-Za-z0-9]{0,31}$"#, options: .regularExpression) != nil else { return }
         var a = "undefined"
         if let n = arg as? Int { a = String(n) }
         else if let t = arg as? String, let d = try? JSONSerialization.data(withJSONObject: [t]), let j = String(data: d, encoding: .utf8) { a = String(j.dropFirst().dropLast()) }

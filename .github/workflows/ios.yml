@@ -9,6 +9,10 @@ on:
     branches: [main, carplay]
     paths: ['ios-app/**', '.github/workflows/ios.yml']
 
+permissions:
+  contents: read
+  actions: write
+
 jobs:
   build:
     runs-on: macos-latest
@@ -32,7 +36,7 @@ jobs:
           xcodebuild -version
           node -v
       - name: Afhankelijkheden installeren
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: iOS-project aanmaken
         run: |
           npx cap add ios
@@ -113,7 +117,7 @@ jobs:
           xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
           xcrun simctl install "$DEV" "$APP"
           xcrun simctl privacy "$DEV" grant location-always nl.mertakay.sluip || true
-          xcrun simctl location "$DEV" set 52.0705,4.3007 || true
+          xcrun simctl location "$DEV" set 52.37,4.90 || true
           mkdir -p shots
           # app kort starten (wekt de simulator) en weer afsluiten, zodat de CarPlay-proef zonder open iPhone-app begint
           xcrun simctl launch "$DEV" nl.mertakay.sluip; sleep 20; xcrun simctl terminate "$DEV" nl.mertakay.sluip || true; sleep 3
