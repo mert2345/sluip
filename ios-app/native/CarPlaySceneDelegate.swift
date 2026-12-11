@@ -222,7 +222,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
                 var coords = s.route
                 let safe = view.safeAreaInsets
                 map.setVisibleCoordinates(&coords, count: UInt(coords.count),
-                                          edgePadding: UIEdgeInsets(top: safe.top + 24, left: safe.left + 24, bottom: safe.bottom + 24, right: safe.right + 24),
+                                          edgePadding: UIEdgeInsets(top: 24, left: 24, bottom: 24, right: 24),
                                           animated: true)
             }
         }
@@ -262,9 +262,10 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
                                    altitude: s.navigating ? altitude : altitude * 2.2,
                                    pitch: s.navigating ? 55 : 0,
                                    heading: s.navigating ? s.heading : 0)
-            // De auto onder het midden houden en buiten de balken van CarPlay (afslagpaneel, knoppen)
-            let safe = view.safeAreaInsets
-            let pad = UIEdgeInsets(top: safe.top + (s.navigating ? view.bounds.height * 0.3 : 0), left: safe.left, bottom: safe.bottom, right: safe.right)
+            // De kaart houdt zelf al rekening met de balken van CarPlay (afslagpaneel, knoppen); die marge hier nog eens optellen
+            // schoof de auto naar de hoek. Alleen tijdens de rit de auto iets onder het midden zetten, zodat je verder vooruit kijkt.
+            let free = view.bounds.height - view.safeAreaInsets.top - view.safeAreaInsets.bottom
+            let pad = UIEdgeInsets(top: s.navigating ? max(0, free * 0.3) : 0, left: 0, bottom: 0, right: 0)
             map.setCamera(cam, withDuration: 0.9, animationTimingFunction: CAMediaTimingFunction(name: .linear), edgePadding: pad, completionHandler: nil)
         }
     }
