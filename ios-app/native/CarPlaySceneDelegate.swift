@@ -15,7 +15,9 @@ class SluipMark: MLNPointAnnotation {
 class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationManagerDelegate {
     var map: MLNMapView!
     var follow = true
-    var altitude: Double = 750
+    var altitude: Double = 300
+    let lanePanel = UIStackView()
+    var shownLaneCode = "-"
     let locationManager = CLLocationManager()
     var lastLocation: CLLocation?
     var shownRoute = -1
@@ -47,6 +49,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         map.setCenter(CLLocationCoordinate2D(latitude: 52.2, longitude: 5.3), zoomLevel: 6.5, animated: false)
         view.addSubview(map)
         setupSpeed()
+        setupLanes()
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         locationManager.startUpdatingLocation()
@@ -141,17 +144,71 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 
+    // Rijstroken bovenaan op de kaart: de strook die je moet nemen in amber, de rest grijs
+    func setupLanes() {
+        lanePanel.axis = .horizontal
+        lanePanel.spacing = 4
+        lanePanel.isUserInteractionEnabled = false
+        lanePanel.backgroundColor = UIColor(red: 0.063, green: 0.078, blue: 0.094, alpha: 0.92)
+        lanePanel.layer.cornerRadius = 10
+        lanePanel.isLayoutMarginsRelativeArrangement = true
+        lanePanel.layoutMargins = UIEdgeInsets(top: 4, left: 8, bottom: 4, right: 8)
+        lanePanel.translatesAutoresizingMaskIntoConstraints = false
+        lanePanel.isHidden = true
+        view.addSubview(lanePanel)
+        NSLayoutConstraint.activate([
+            lanePanel.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+            lanePanel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6)
+        ])
+    }
+
+    func laneSymbol(_ angle: Double) -> String {
+        if angle < -160 { return "arrow.uturn.left" }
+        if angle < -60 { return "arrow.turn.up.left" }
+        if angle < -15 { return "arrow.up.left" }
+        if angle < 15 { return "arrow.up" }
+        if angle < 60 { return "arrow.up.right" }
+        if angle < 160 { return "arrow.turn.up.right" }
+        return "arrow.uturn.right"
+    }
+
+    func updateLanes(_ s: CarState) {
+        let code = s.navigating ? s.lanes : ""
+        guard code != shownLaneCode else { return }
+        shownLaneCode = code
+        for v in lanePanel.arrangedSubviews {
+            lanePanel.removeArrangedSubview(v)
+            v.removeFromSuperview()
+        }
+        let parts = code.split(separator: ";")
+        lanePanel.isHidden = parts.count < 2
+        guard parts.count >= 2 else { return }
+        for part in parts {
+            let halves = part.split(separator: ">", omittingEmptySubsequences: false)
+            let angles = (halves.first ?? "").split(separator: "/").compactMap { Double($0) }
+            let follow: Double? = halves.count > 1 ? Double(halves[1]) : nil
+            let config = UIImage.SymbolConfiguration(pointSize: 18, weight: .bold)
+            let icon = UIImageView(image: UIImage(systemName: laneSymbol(follow ?? angles.first ?? 0), withConfiguration: config))
+            icon.tintColor = follow != nil ? sluipAmber : UIColor(white: 1, alpha: 0.35)
+            icon.contentMode = .center
+            icon.translatesAutoresizingMaskIntoConstraints = false
+            icon.widthAnchor.constraint(equalToConstant: 28).isActive = true
+            icon.heightAnchor.constraint(equalToConstant: 28).isActive = true
+            lanePanel.addArrangedSubview(icon)
+        }
+    }
+
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
         let src = MLNShapeSource(identifier: "sluip-route", shape: nil, options: nil)
         style.addSource(src)
         let casing = MLNLineStyleLayer(identifier: "sluip-route-rand", source: src)
         casing.lineColor = NSExpression(forConstantValue: UIColor(red: 0.24, green: 0.15, blue: 0, alpha: 1))
-        casing.lineWidth = NSExpression(forConstantValue: 13)
+        casing.lineWidth = NSExpression(forConstantValue: 16)
         casing.lineCap = NSExpression(forConstantValue: "round")
         casing.lineJoin = NSExpression(forConstantValue: "round")
         let line = MLNLineStyleLayer(identifier: "sluip-route", source: src)
         line.lineColor = NSExpression(forConstantValue: sluipAmber)
-        line.lineWidth = NSExpression(forConstantValue: 8)
+        line.lineWidth = NSExpression(forConstantValue: 11)
         line.lineCap = NSExpression(forConstantValue: "round")
         line.lineJoin = NSExpression(forConstantValue: "round")
         // Boven alle wegen en gebouwen, onder de straatnamen
@@ -206,6 +263,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
     }
 
     func update(state s: CarState) {
+        updateLanes(s)
         guard map != nil else { return }
         updateSpeed(s)
         if styleReady, shownRoute != s.routeVersion, let src = map.style?.source(withIdentifier: "sluip-route") as? MLNShapeSource {
@@ -226,14 +284,14 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
                                           animated: true)
             }
         }
-        // Verkeerskleuren (groen/oranje/rood) op de wegen, net als in de app
+        // Verkeer op de wegen: alleen waar het langzamer gaat (oranje/rood). Groen op elke straat maakte het autoscherm onrustig.
         if styleReady, shownFlow != s.flowKey, let style = map.style {
             shownFlow = s.flowKey
             if let old = style.layer(withIdentifier: "sluip-verkeer") { style.removeLayer(old) }
             if let old = style.source(withIdentifier: "sluip-verkeer") { style.removeSource(old) }
             if !s.flowKey.isEmpty, let key = s.flowKey.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
                 let src = MLNRasterTileSource(identifier: "sluip-verkeer",
-                                              tileURLTemplates: ["https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=" + key],
+                                              tileURLTemplates: ["https://api.tomtom.com/traffic/map/4/tile/flow/relative-delay/{z}/{x}/{y}.png?key=" + key],
                                               options: [.tileSize: 256])
                 style.addSource(src)
                 let layer = MLNRasterStyleLayer(identifier: "sluip-verkeer", source: src)
@@ -258,14 +316,17 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
             meAdded = true
         }
         if follow {
+            // Tijdens de rit dichtbij, zodat je de straten om je heen ziet; bij hogere snelheid verder uitzoomen om vooruit te kijken
+            let tens = (Double(s.speedKmh) / 10).rounded() * 10
+            let far = 1 + min(max(tens - 30, 0), 100) / 100 * 1.6
             let cam = MLNMapCamera(lookingAtCenter: p,
-                                   altitude: s.navigating ? altitude : altitude * 2.2,
-                                   pitch: s.navigating ? 55 : 0,
+                                   altitude: s.navigating ? altitude * far : altitude * 5.5,
+                                   pitch: s.navigating ? 60 : 0,
                                    heading: s.navigating ? s.heading : 0)
             // De kaart houdt zelf al rekening met de balken van CarPlay (afslagpaneel, knoppen); die marge hier nog eens optellen
             // schoof de auto naar de hoek. Alleen tijdens de rit de auto iets onder het midden zetten, zodat je verder vooruit kijkt.
             let free = view.bounds.height - view.safeAreaInsets.top - view.safeAreaInsets.bottom
-            let pad = UIEdgeInsets(top: s.navigating ? max(0, free * 0.3) : 0, left: 0, bottom: 0, right: 0)
+            let pad = UIEdgeInsets(top: s.navigating ? max(0, free * 0.5) : 0, left: 0, bottom: 0, right: 0)
             map.setCamera(cam, withDuration: 0.9, animationTimingFunction: CAMediaTimingFunction(name: .linear), edgePadding: pad, completionHandler: nil)
         }
     }
@@ -280,7 +341,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
     func zoom(by factor: Double) {
         guard map != nil else { return }
         if follow {
-            altitude = min(max(altitude * factor, 250), 60000)
+            altitude = min(max(altitude * factor, 110), 25000)
             update(state: CarState.shared)
         } else {
             map.setZoomLevel(map.zoomLevel + (factor < 1 ? 1 : -1), animated: true)
