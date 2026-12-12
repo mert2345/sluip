@@ -1,8 +1,8 @@
 // Rooktest voor de webapp van Sluip (index.html).
 // Laadt de pagina in een headless browser op telefoonformaat en controleert dat ze zonder
 // JavaScript-fouten opstart en dat de belangrijkste onderdelen er zijn en reageren.
-// Er wordt geen API-sleutel gebruikt en er gaan geen aanvragen naar TomTom of andere diensten:
-// alles behalve de pagina zelf, de kaartbibliotheek en de lettertypen wordt tegengehouden.
+// Er wordt geen API-sleutel gebruikt en er gaan geen aanvragen naar TomTom of andere betaalde diensten:
+// alles behalve de pagina zelf, de kaartbibliotheek, de lettertypen en de gratis kaarttegels wordt tegengehouden.
 // Dit is een rooktest: hij bewijst niet dat navigeren, routes of CarPlay goed werken.
 import { chromium } from 'playwright';
 import http from 'node:http';
@@ -44,10 +44,17 @@ await page.route('**/*', (route) => {
     return route.continue();
   }
   if (u.hostname === 'fonts.googleapis.com' || u.hostname === 'fonts.gstatic.com') return offlineLib ? route.abort() : route.continue();
+  // De gratis kaarttegels mogen wel laden: zo ziet de test ook of de beveiligingsregel (CSP) de kaart niet blokkeert.
+  if (u.hostname === 'tiles.openfreemap.org') return offlineLib ? route.abort() : route.continue();
   tegengehouden.add(u.hostname);
   return route.abort();
 });
 page.on('pageerror', (e) => meld('JavaScript-fout op de pagina: ' + String(e && e.message || e).slice(0, 300)));
+// Elke overtreding van de beveiligingsregel (CSP) telt als fout: dan blokkeert de pagina iets wat ze zelf nodig heeft.
+await page.exposeFunction('__cspFout', (d) => meld('de beveiligingsregel (CSP) blokkeert ' + d));
+await page.addInitScript(() => {
+  document.addEventListener('securitypolicyviolation', (e) => window.__cspFout(e.effectiveDirective + ' voor ' + String(e.blockedURI).slice(0, 120)));
+});
 page.on('dialog', (d) => d.dismiss().catch(() => {}));
 
 const zichtbaar = (sel) => page.evaluate((s) => {

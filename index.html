@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Sluip">
 <meta name="theme-color" content="#0e131d">
 <meta name="referrer" content="strict-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: blob:; worker-src 'self' blob:; child-src 'self' blob:; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://tiles.openfreemap.org https://api.tomtom.com; connect-src 'self' blob: https://api.tomtom.com https://tiles.openfreemap.org https://router.hereapi.com https://routes.googleapis.com https://api.anthropic.com https://overpass-api.de https://overpass.kumi.systems https://overpass.private.coffee; worker-src 'self' blob:; child-src 'self' blob:; upgrade-insecure-requests">
 <title>Sluip – slimme routes</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css" integrity="sha384-K282sW/zFjTkrjR/+yr1H+gCukuy4OEYrkXRybV88g7pk+kZZYpNV6SAV59NcgFg" crossorigin="anonymous">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -293,7 +293,7 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='12 dec 09:40';let newVer='';
+const VER='12 dec 10:40';let newVer='';
 /* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
 const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
 const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
@@ -520,7 +520,7 @@ async function fetchIncidents(bb){
     return{id:'i'+pr.id,cat:pr.iconCategory,lat:c[1],lon:c[0],brg:ln&&g.coordinates[1]?bearing({lat:c[1],lon:c[0]},{lat:g.coordinates[1][1],lon:g.coordinates[1][0]}):null,txt:(pr.events&&pr.events[0]&&pr.events[0].description)||'',delay:pr.delay||0};}).filter(Boolean);
 }
 /* flitsers: meerdere OpenStreetMap-servers proberen; wat ooit is opgehaald blijft op het toestel bewaard als reserve */
-const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
 let camStore=store.get('sluip.cams',{});
 let secStore=store.get('sluip.secs',{});      // trajectcontroles: id -> [beginLat,beginLon,eindLat,eindLon,maxsnelheid]
 async function fetchCameras(bb){
