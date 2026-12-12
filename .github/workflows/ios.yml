@@ -8,10 +8,13 @@ on:
   push:
     branches: [main, carplay]
     paths: ['ios-app/**', '.github/workflows/ios.yml']
+  # Controle op pull requests: alleen de simulatorbouw, zonder Apple-sleutels en zonder upload.
+  pull_request:
+    branches: [main]
+    paths: ['ios-app/**', '.github/workflows/ios.yml']
 
 permissions:
   contents: read
-  actions: write
 
 jobs:
   build:
@@ -21,13 +24,12 @@ jobs:
       run:
         working-directory: ios-app
     env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      # Alleen een ja/nee-vlag op taakniveau; de Apple-sleutels zelf staan alleen bij de stappen die ze nodig hebben.
+      # Bij een pull request altijd 'false': dan worden de sleutels nergens gebruikt.
+      HAS_KEY: ${{ github.event_name != 'pull_request' && secrets.ASC_KEY_P8 != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - name: Omgeving tonen
@@ -36,7 +38,7 @@ jobs:
           xcodebuild -version
           node -v
       - name: Afhankelijkheden installeren
-        run: npm ci --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: iOS-project aanmaken
         run: |
           npx cap add ios
@@ -102,7 +104,7 @@ jobs:
         run: |
           if [ -d ios/App/App.xcworkspace ]; then echo "arg=-workspace ios/App/App.xcworkspace" >> $GITHUB_OUTPUT; else echo "arg=-project ios/App/App.xcodeproj" >> $GITHUB_OUTPUT; fi
       - name: Controlebouw voor de simulator
-        if: env.ASC_KEY_P8 == ''
+        if: env.HAS_KEY != 'true'
         run: |
           set -o pipefail
           xcodebuild ${{ steps.proj.outputs.arg }} -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -40
@@ -149,13 +151,17 @@ jobs:
           xcrun simctl spawn "$DEV" log show --last 2m --predicate 'process == "App" OR process == "CarPlay" OR eventMessage CONTAINS "sluip"' --style compact 2>/dev/null | grep -iE "carplay|exception|terminating|crash|templateApplication" | tail -40 || true
           ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | tail -5 || true
           xcrun simctl shutdown "$DEV"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.ref != 'refs/heads/main'
         with:
           name: simulator
           path: ios-app/shots
       - name: Archiveren
-        if: env.ASC_KEY_P8 != ''
+        if: env.HAS_KEY == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -o pipefail
           mkdir -p ~/keys
@@ -179,7 +185,11 @@ jobs:
           grep -q 'carplay-maps' ent.txt || { echo "::error::Het CarPlay-recht zit niet in het archief"; exit 1; }
           # Ondertekenen gebeurt pas bij het exporteren, met een distributiecertificaat van Apple: daarvoor is geen geregistreerd toestel nodig
       - name: Ondertekenen en uploaden naar TestFlight
-        if: env.ASC_KEY_P8 != '' && github.ref == 'refs/heads/main'
+        if: env.HAS_KEY == 'true' && github.ref == 'refs/heads/main'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -o pipefail
           cat > ExportOptions.plist <<EOF
