@@ -277,11 +277,21 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
             // Voorbeeld bij het kiezen van een route: de hele route in beeld
             if s.preview, !s.navigating, s.route.count > 1 {
                 follow = false
-                var coords = s.route
-                let safe = view.safeAreaInsets
-                map.setVisibleCoordinates(&coords, count: UInt(coords.count),
-                                          edgePadding: UIEdgeInsets(top: 24, left: 24, bottom: 24, right: 24),
-                                          animated: true)
+                // Plat van boven en met het noorden boven, zodat de hele route past (na een rit stond de kaart nog schuin)
+                var south = 90.0, north = -90.0, west = 180.0, east = -180.0
+                for c in s.route {
+                    south = min(south, c.latitude); north = max(north, c.latitude)
+                    west = min(west, c.longitude); east = max(east, c.longitude)
+                }
+                let bounds = MLNCoordinateBounds(sw: CLLocationCoordinate2D(latitude: south, longitude: west),
+                                                 ne: CLLocationCoordinate2D(latitude: north, longitude: east))
+                let flat = map.camera
+                flat.pitch = 0
+                flat.heading = 0
+                let cam = map.camera(flat, fitting: bounds, edgePadding: UIEdgeInsets(top: 34, left: 34, bottom: 34, right: 34))
+                cam.pitch = 0
+                cam.heading = 0
+                map.setCamera(cam, withDuration: 0.6, animationTimingFunction: CAMediaTimingFunction(name: .easeInEaseOut))
             }
         }
         // Verkeer op de wegen: alleen waar het langzamer gaat (oranje/rood). Groen op elke straat maakte het autoscherm onrustig.
