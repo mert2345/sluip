@@ -153,6 +153,8 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         lanePanel.layer.cornerRadius = 10
         lanePanel.isLayoutMarginsRelativeArrangement = true
         lanePanel.layoutMargins = UIEdgeInsets(top: 4, left: 5, bottom: 4, right: 5)
+        // De strook ligt in de veilige marge; zonder dit telt iOS die marge bij de binnenrand op en schuift de inhoud naar rechts
+        lanePanel.insetsLayoutMarginsFromSafeArea = false
         lanePanel.translatesAutoresizingMaskIntoConstraints = false
         lanePanel.isHidden = true
         view.addSubview(lanePanel)
@@ -162,7 +164,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         view.addLayoutGuide(column)
         let top = NSLayoutConstraint(item: lanePanel, attribute: .top, relatedBy: .equal, toItem: view, attribute: .bottom, multiplier: 0.55, constant: 0)
         NSLayoutConstraint.activate([
-            column.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            column.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 40),
             column.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             lanePanel.centerXAnchor.constraint(equalTo: column.centerXAnchor),
             top
@@ -209,6 +211,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
             lane.alignment = .center
             lane.isLayoutMarginsRelativeArrangement = true
             lane.layoutMargins = UIEdgeInsets(top: 2, left: 3, bottom: 2, right: 3)
+            lane.insetsLayoutMarginsFromSafeArea = false
             lane.layer.cornerRadius = 7
             lane.backgroundColor = follow != nil ? sluipAmber.withAlphaComponent(0.22) : UIColor(white: 1, alpha: 0.06)
             let size: CGFloat = angles.count > 1 ? 14 : 18
