@@ -145,8 +145,6 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 
     // Rijstroken onder het afslagpaneel van CarPlay (links): de strook die je moet nemen in amber, de rest grijs
-    var laneX: NSLayoutConstraint?
-    var laneY: NSLayoutConstraint?
     func setupLanes() {
         lanePanel.axis = .horizontal
         lanePanel.spacing = 3
@@ -158,31 +156,22 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         lanePanel.translatesAutoresizingMaskIntoConstraints = false
         lanePanel.isHidden = true
         view.addSubview(lanePanel)
-        laneX = lanePanel.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: 100)
-        laneY = lanePanel.topAnchor.constraint(equalTo: view.topAnchor, constant: 120)
-        NSLayoutConstraint.activate([laneX!, laneY!])
-    }
-
-    // Het afslagpaneel beslaat de linker veilige marge; de strook komt daar middenonder, boven de aankomstbalk
-    func placeLanes() {
-        let left = view.safeAreaInsets.left
-        if left > 80 {
-            laneX?.constant = left / 2 + 4
-            laneY?.constant = view.bounds.height * 0.55
-        } else {
-            laneX?.constant = view.bounds.width / 2
-            laneY?.constant = view.safeAreaInsets.top + 6
-        }
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        placeLanes()
+        // Het afslagpaneel beslaat de linker veilige marge: de strook staat midden in die marge, net onder het paneel en boven de aankomstbalk.
+        // Met vaste koppelingen aan de marge zelf, zodat de plek meeschuift zodra CarPlay het paneel toont of verbergt.
+        let column = UILayoutGuide()
+        view.addLayoutGuide(column)
+        let top = NSLayoutConstraint(item: lanePanel, attribute: .top, relatedBy: .equal, toItem: view, attribute: .bottom, multiplier: 0.55, constant: 0)
+        NSLayoutConstraint.activate([
+            column.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            column.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            lanePanel.centerXAnchor.constraint(equalTo: column.centerXAnchor),
+            top
+        ])
     }
 
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
-        placeLanes()
+        NSLog("SLUIPTEST marge links %.0f boven %.0f breedte %.0f hoogte %.0f", view.safeAreaInsets.left, view.safeAreaInsets.top, view.bounds.width, view.bounds.height)
     }
 
     func laneSymbol(_ angle: Double) -> String {
