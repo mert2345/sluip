@@ -84,11 +84,11 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         speedPanel.backgroundColor = UIColor(red: 15 / 255, green: 20 / 255, blue: 23 / 255, alpha: 0.85)
         speedPanel.layer.cornerRadius = 10
         // Space Grotesk zit niet in de app; dan het systeemlettertype met vaste cijferbreedte, zodat het getal niet verspringt
-        speedLabel.font = UIFont(name: "SpaceGrotesk-Bold", size: 22) ?? UIFont.monospacedDigitSystemFont(ofSize: 22, weight: .bold)
+        speedLabel.font = UIFont(name: "SpaceGrotesk-Bold", size: 16) ?? UIFont.monospacedDigitSystemFont(ofSize: 16, weight: .bold)
         speedLabel.textColor = .white
         speedLabel.text = "0"
         let unit = UILabel()
-        unit.font = UIFont.systemFont(ofSize: 9)
+        unit.font = UIFont.systemFont(ofSize: 7)
         unit.textColor = UIColor(red: 167 / 255, green: 176 / 255, blue: 189 / 255, alpha: 1)
         unit.text = "km/u"
         let column = UIStackView(arrangedSubviews: [speedLabel, unit])
@@ -98,12 +98,12 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         // Europees maximumbord: witte cirkel, rode rand van 4 pt (#e11), zwart getal
         limitSign.translatesAutoresizingMaskIntoConstraints = false
         limitSign.backgroundColor = .white
-        limitSign.layer.cornerRadius = 15
-        limitSign.layer.borderWidth = 3
+        limitSign.layer.cornerRadius = 11
+        limitSign.layer.borderWidth = 2.5
         limitSign.layer.borderColor = UIColor(red: 238 / 255, green: 17 / 255, blue: 17 / 255, alpha: 1).cgColor
         limitSign.isHidden = true
         limitLabel.translatesAutoresizingMaskIntoConstraints = false
-        limitLabel.font = UIFont.systemFont(ofSize: 11, weight: .heavy)
+        limitLabel.font = UIFont.systemFont(ofSize: 9, weight: .heavy)
         limitLabel.textColor = .black
         limitSign.addSubview(limitLabel)
         let row = UIStackView(arrangedSubviews: [column, limitSign])
@@ -114,8 +114,8 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         speedPanel.addSubview(row)
         view.addSubview(speedPanel)
         NSLayoutConstraint.activate([
-            limitSign.widthAnchor.constraint(equalToConstant: 30),
-            limitSign.heightAnchor.constraint(equalToConstant: 30),
+            limitSign.widthAnchor.constraint(equalToConstant: 22),
+            limitSign.heightAnchor.constraint(equalToConstant: 22),
             limitLabel.centerXAnchor.constraint(equalTo: limitSign.centerXAnchor),
             limitLabel.centerYAnchor.constraint(equalTo: limitSign.centerYAnchor),
             row.topAnchor.constraint(equalTo: speedPanel.topAnchor, constant: 4),
@@ -145,14 +145,27 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 
     // Rijstroken onder het afslagpaneel van CarPlay (links): de strook die je moet nemen in amber, de rest grijs
+    var laneTop: NSLayoutConstraint?
+
+    // CarPlay geeft de maat van het afslagpaneel niet door: schat de onderrand uit de tekst (regels van ±17 tekens)
+    func placeUnderCard(_ text: String) {
+        var lines = 1, used = 0
+        for w in text.split(separator: " ") {
+            let n = w.count
+            if used == 0 { used = n } else if used + 1 + n <= 17 { used += 1 + n } else { lines += 1; used = n }
+        }
+        lines = min(lines, 3)
+        laneTop?.constant = view.safeAreaInsets.top + 6 + 33 + CGFloat(lines) * 21 - 2
+    }
+
     func setupLanes() {
         lanePanel.axis = .horizontal
-        lanePanel.spacing = 3
+        lanePanel.spacing = 2
         lanePanel.isUserInteractionEnabled = false
         lanePanel.backgroundColor = UIColor(red: 0.063, green: 0.078, blue: 0.094, alpha: 0.94)
-        lanePanel.layer.cornerRadius = 10
+        lanePanel.layer.cornerRadius = 6
         lanePanel.isLayoutMarginsRelativeArrangement = true
-        lanePanel.layoutMargins = UIEdgeInsets(top: 4, left: 5, bottom: 4, right: 5)
+        lanePanel.layoutMargins = UIEdgeInsets(top: 2, left: 3, bottom: 2, right: 3)
         // De strook ligt in de veilige marge; zonder dit telt iOS die marge bij de binnenrand op en schuift de inhoud naar rechts
         lanePanel.insetsLayoutMarginsFromSafeArea = false
         lanePanel.translatesAutoresizingMaskIntoConstraints = false
@@ -162,7 +175,8 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         // Met vaste koppelingen aan de marge zelf, zodat de plek meeschuift zodra CarPlay het paneel toont of verbergt.
         let column = UILayoutGuide()
         view.addLayoutGuide(column)
-        let top = NSLayoutConstraint(item: lanePanel, attribute: .top, relatedBy: .equal, toItem: view, attribute: .bottom, multiplier: 0.55, constant: 0)
+        let top = lanePanel.topAnchor.constraint(equalTo: view.topAnchor, constant: 125)
+        laneTop = top
         NSLayoutConstraint.activate([
             column.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 40),
             column.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
@@ -186,6 +200,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
     }
 
     func updateLanes(_ s: CarState) {
+        placeUnderCard(s.text)
         let code = s.navigating ? s.lanes : ""
         guard code != shownLaneCode else { return }
         shownLaneCode = code
@@ -209,19 +224,19 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
             lane.spacing = 0
             lane.alignment = .center
             lane.isLayoutMarginsRelativeArrangement = true
-            lane.layoutMargins = UIEdgeInsets(top: 2, left: 3, bottom: 2, right: 3)
+            lane.layoutMargins = UIEdgeInsets(top: 1, left: 1, bottom: 1, right: 1)
             lane.insetsLayoutMarginsFromSafeArea = false
-            lane.layer.cornerRadius = 7
+            lane.layer.cornerRadius = 4
             lane.backgroundColor = follow != nil ? sluipAmber.withAlphaComponent(0.22) : UIColor(white: 1, alpha: 0.06)
-            let size: CGFloat = angles.count > 1 ? 14 : 18
+            let size: CGFloat = angles.count > 1 ? 8 : 10
             let config = UIImage.SymbolConfiguration(pointSize: size, weight: .bold)
             for angle in angles.prefix(3) {
                 let icon = UIImageView(image: UIImage(systemName: laneSymbol(angle), withConfiguration: config))
                 icon.tintColor = follow == nil ? UIColor(white: 1, alpha: 0.4) : (angle == follow ? sluipAmber : UIColor(white: 1, alpha: 0.28))
                 icon.contentMode = .center
                 icon.translatesAutoresizingMaskIntoConstraints = false
-                icon.widthAnchor.constraint(equalToConstant: size + 6).isActive = true
-                icon.heightAnchor.constraint(equalToConstant: 26).isActive = true
+                icon.widthAnchor.constraint(equalToConstant: size + 3).isActive = true
+                icon.heightAnchor.constraint(equalToConstant: 14).isActive = true
                 lane.addArrangedSubview(icon)
             }
             lanePanel.addArrangedSubview(lane)
