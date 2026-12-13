@@ -9,6 +9,8 @@ final class CarState {
     var dest = ""
     var position: CLLocationCoordinate2D?
     var heading: Double = 0
+    // Moment van de laatste meting van de eigen gps van CarPlay; zolang die vers is, wint hij van de (tragere) meting uit de webweergave
+    var nativeFix: Date = .distantPast
     var navigating = false
     var symbol = "arrow.up"
     var text = ""

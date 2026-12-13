@@ -52,6 +52,12 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         setupLanes()
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+        // Als navigatie-app melden en nooit laten pauzeren: met de standaardinstelling zet iOS de gps stil zodra je stilstaat
+        // en pakt hem pas weer op als hij zeker weet dat je rijdt; dat gaf 10-15 seconden achterstand bij het wegrijden.
+        locationManager.activityType = .automotiveNavigation
+        locationManager.pausesLocationUpdatesAutomatically = false
+        locationManager.distanceFilter = kCLDistanceFilterNone
+        locationManager.allowsBackgroundLocationUpdates = true
         locationManager.startUpdatingLocation()
     }
 
@@ -71,7 +77,9 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         lastLocation = l
         let s = CarState.shared
         s.position = l.coordinate
+        s.nativeFix = Date()
         if l.course >= 0 { s.heading = l.course }
+        if l.speed >= 0 { s.speedKmh = Int((l.speed * 3.6).rounded()) }
         updateSpeed(s)
         s.changed()
     }
@@ -382,7 +390,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
             // schoof de auto naar de hoek. Alleen tijdens de rit de auto iets onder het midden zetten, zodat je verder vooruit kijkt.
             let free = view.bounds.height - view.safeAreaInsets.top - view.safeAreaInsets.bottom
             let pad = UIEdgeInsets(top: s.navigating ? max(0, free * 0.36) : 0, left: 0, bottom: 0, right: 0)
-            map.setCamera(cam, withDuration: 0.9, animationTimingFunction: CAMediaTimingFunction(name: .linear), edgePadding: pad, completionHandler: nil)
+            map.setCamera(cam, withDuration: 0.5, animationTimingFunction: CAMediaTimingFunction(name: .linear), edgePadding: pad, completionHandler: nil)
         }
     }
 

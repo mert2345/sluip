@@ -181,15 +181,17 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
     // Positie en resterende afstanden, elke gps-meting
     @objc func pos(_ call: CAPPluginCall) {
         let car = CarState.shared
-        if let la = call.getDouble("lat"), let lo = call.getDouble("lon") {
+        // De webweergave krijgt de gps trager (zeker met het scherm op slot); alleen gebruiken als de eigen meting ontbreekt
+        let fresh = Date().timeIntervalSince(car.nativeFix) < 3
+        if !fresh, let la = call.getDouble("lat"), let lo = call.getDouble("lon") {
             car.position = CLLocationCoordinate2D(latitude: la, longitude: lo)
         }
-        if let h = call.getDouble("heading") { car.heading = h }
+        if !fresh, let h = call.getDouble("heading") { car.heading = h }
         if let v = call.getDouble("distM") { car.distM = v }
         if let v = call.getDouble("remS") { car.remS = v }
         if let v = call.getDouble("leftM") { car.leftM = v }
         if let l = call.getString("lanes") { car.lanes = l }
-        if let v = call.getDouble("spd") { car.speedKmh = Int(v) }
+        if !fresh, let v = call.getDouble("spd") { car.speedKmh = Int(v) }
         if let v = call.getDouble("lim") { car.limitKmh = Int(v) }
         car.changed()
         call.resolve()
