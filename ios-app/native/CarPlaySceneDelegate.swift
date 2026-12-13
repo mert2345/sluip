@@ -24,6 +24,12 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
     var styleReady = false
     var dark = true
     let me = MLNPointAnnotation()
+    // Vloeiend meebewegen: de gps meet maar één keer per seconde. Tussen twee metingen rekenen we per beeldje vooruit
+    // (snelheid × richting) en schuiven we de getoonde plek zacht naar die voorspelling, zodat het pijltje niet meer schokt.
+    var ticker: CADisplayLink?
+    var shownCoord: CLLocationCoordinate2D?
+    var shownHeading: Double = 0
+    var lastTick: CFTimeInterval = 0
     var meAdded = false
     var shownMarks = -1
     var shownFlow = ""
@@ -59,6 +65,64 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         locationManager.distanceFilter = kCLDistanceFilterNone
         locationManager.allowsBackgroundLocationUpdates = true
         locationManager.startUpdatingLocation()
+        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 20, maximum: 60, preferred: 30)
+        link.add(to: .main, forMode: .common)
+        ticker = link
+    }
+
+    deinit { ticker?.invalidate() }
+
+    // Waar je nu waarschijnlijk bent: de laatste meting plus het stuk dat je sindsdien hebt gereden (hoogstens 2 seconden vooruit)
+    func predicted() -> CLLocationCoordinate2D? {
+        guard let l = lastLocation else { return CarState.shared.position }
+        guard l.speed > 0.8, l.course >= 0 else { return l.coordinate }
+        let dt = min(max(Date().timeIntervalSince(l.timestamp), 0), 2)
+        let d = l.speed * dt
+        let rad = l.course * .pi / 180
+        let lat = l.coordinate.latitude + d * cos(rad) / 111_320
+        let lon = l.coordinate.longitude + d * sin(rad) / (111_320 * cos(l.coordinate.latitude * .pi / 180))
+        return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    }
+
+    @objc func tick(_ link: CADisplayLink) {
+        guard map != nil, styleReady else { return }
+        let s = CarState.shared
+        guard s.navigating, follow, let target = predicted() else { shownCoord = nil; return }
+        let dt = lastTick == 0 ? 1.0 / 30 : min(link.timestamp - lastTick, 0.1)
+        lastTick = link.timestamp
+        // Zacht naar de voorspelling toe: binnen ±0,3 s bijgetrokken, grote sprongen (> 80 m) meteen
+        let k = 1 - exp(-dt / 0.3)
+        if var c = shownCoord, abs(c.latitude - target.latitude) < 0.0007, abs(c.longitude - target.longitude) < 0.0011 {
+            c.latitude += (target.latitude - c.latitude) * k
+            c.longitude += (target.longitude - c.longitude) * k
+            shownCoord = c
+        } else {
+            shownCoord = target
+        }
+        var diff = s.heading - shownHeading
+        diff = (diff + 540).truncatingRemainder(dividingBy: 360) - 180
+        shownHeading = (shownHeading + diff * (1 - exp(-dt / 0.4)) + 360).truncatingRemainder(dividingBy: 360)
+        guard let c = shownCoord else { return }
+        me.coordinate = c
+        if !meAdded {
+            map.addAnnotation(me)
+            meAdded = true
+        }
+        map.setCamera(driveCamera(c, s), withDuration: 0, animationTimingFunction: nil, edgePadding: drivePadding(s), completionHandler: nil)
+    }
+
+    func driveCamera(_ p: CLLocationCoordinate2D, _ s: CarState) -> MLNMapCamera {
+        // Tijdens de rit dichtbij, zodat je de straten om je heen ziet; bij hogere snelheid verder uitzoomen om vooruit te kijken
+        let tens = (Double(s.speedKmh) / 10).rounded() * 10
+        let far = 1 + min(max(tens - 30, 0), 100) / 100 * 1.6
+        return MLNMapCamera(lookingAtCenter: p, altitude: altitude * far, pitch: 60, heading: shownHeading)
+    }
+
+    func drivePadding(_ s: CarState) -> UIEdgeInsets {
+        // De auto iets onder het midden, zodat je verder vooruit kijkt
+        let free = view.bounds.height - view.safeAreaInsets.top - view.safeAreaInsets.bottom
+        return UIEdgeInsets(top: max(0, free * 0.36), left: 0, bottom: 0, right: 0)
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -373,24 +437,17 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
             if !markItems.isEmpty { map.addAnnotations(markItems) }
         }
         guard let p = lastLocation?.coordinate ?? s.position else { return }
+        // Tijdens de rit met volgen aan beweegt tick() het pijltje en de kaart per beeldje
+        if s.navigating && follow { return }
         me.coordinate = p
         if !meAdded {
             map.addAnnotation(me)
             meAdded = true
         }
         if follow {
-            // Tijdens de rit dichtbij, zodat je de straten om je heen ziet; bij hogere snelheid verder uitzoomen om vooruit te kijken
-            let tens = (Double(s.speedKmh) / 10).rounded() * 10
-            let far = 1 + min(max(tens - 30, 0), 100) / 100 * 1.6
-            let cam = MLNMapCamera(lookingAtCenter: p,
-                                   altitude: s.navigating ? altitude * far : altitude * 5.5,
-                                   pitch: s.navigating ? 60 : 0,
-                                   heading: s.navigating ? s.heading : 0)
-            // De kaart houdt zelf al rekening met de balken van CarPlay (afslagpaneel, knoppen); die marge hier nog eens optellen
-            // schoof de auto naar de hoek. Alleen tijdens de rit de auto iets onder het midden zetten, zodat je verder vooruit kijkt.
-            let free = view.bounds.height - view.safeAreaInsets.top - view.safeAreaInsets.bottom
-            let pad = UIEdgeInsets(top: s.navigating ? max(0, free * 0.36) : 0, left: 0, bottom: 0, right: 0)
-            map.setCamera(cam, withDuration: 0.5, animationTimingFunction: CAMediaTimingFunction(name: .linear), edgePadding: pad, completionHandler: nil)
+            shownHeading = 0
+            let cam = MLNMapCamera(lookingAtCenter: p, altitude: altitude * 5.5, pitch: 0, heading: 0)
+            map.setCamera(cam, withDuration: 0.5, animationTimingFunction: CAMediaTimingFunction(name: .linear), edgePadding: .zero, completionHandler: nil)
         }
     }
 

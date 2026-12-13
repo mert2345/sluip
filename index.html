@@ -293,7 +293,7 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='13 dec 14:50';let newVer='';
+const VER='13 dec 22:50';let newVer='';
 /* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
 const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
 const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
@@ -825,13 +825,29 @@ function draw(){
   destMs.forEach(m=>m.remove());destMs=[];
   (plan.length?plan:dest?[dest]:[]).forEach((q,i,a)=>destMs.push(new maplibregl.Marker({element:mkEl(i===a.length-1?'<div class="pin"></div>':'<div class="pin stp">'+(i+1)+'</div>')}).setLngLat([q.lon,q.lat]).addTo(map)));
 }
+/* vloeiend rijden: de gps meet maar één keer per seconde. Per beeldje rekenen we vooruit (snelheid × richting, hoogstens 2 s)
+   en schuiven pijltje en kaart zacht naar die voorspelling, in plaats van elke seconde een sprong met een vertraagde kaart erachter */
+let glide=0,glideT=0,shown=null,shownBrg=null,shownZoom=null,camZoom=17;
+function guess(){const v=pos.speed||0;if(v<0.8||pos.heading==null||!pos.at)return[pos.lon,pos.lat];
+  const dt=Math.min(Math.max((performance.now()-pos.at)/1000,0),2),d=v*dt,r=pos.heading*Math.PI/180;
+  return[pos.lon+d*Math.sin(r)/(111320*Math.cos(pos.lat*Math.PI/180)),pos.lat+d*Math.cos(r)/111320];}
+function glideStep(t){
+  if(!navigating||!follow||!pos||!cfg.rotate){if(glide)map.setPadding({top:0,bottom:0,left:0,right:0});glide=0;shown=null;shownBrg=null;shownZoom=null;glideT=0;return;}
+  const dt=glideT?Math.min((t-glideT)/1000,.1):1/60;glideT=t;
+  const g=guess(),k=1-Math.exp(-dt/.3);
+  if(shown&&Math.abs(shown[0]-g[0])<.0011&&Math.abs(shown[1]-g[1])<.0007)shown=[shown[0]+(g[0]-shown[0])*k,shown[1]+(g[1]-shown[1])*k];else shown=g;
+  if(shownBrg==null)shownBrg=camBrg||0;let df=((camBrg-shownBrg)%360+540)%360-180;shownBrg=(shownBrg+df*(1-Math.exp(-dt/.4))+360)%360;
+  shownZoom=shownZoom==null?camZoom:shownZoom+(camZoom-shownZoom)*(1-Math.exp(-dt/1.2));
+  if(me)me.setLngLat(shown);
+  map.jumpTo({center:shown,bearing:shownBrg,pitch:cfg.view3d?52:0,zoom:shownZoom,padding:{top:Math.round(innerHeight*.34),bottom:0,left:0,right:0}});
+  glide=requestAnimationFrame(glideStep);}
 /* tijdens het rijden: kaart draait mee met de rijrichting, gekanteld, met de auto onderin beeld */
 function camera(){
   if(!follow||!pos)return;
   const v=pos.speed||0;
   if(cfg.rotate){
     camBrg=active&&curLoc&&curLoc.d<40?pointAt(active,curLoc.off+12).brg:(v>2&&pos.heading!=null?pos.heading:camBrg);
-    map.easeTo({center:[pos.lon,pos.lat],bearing:camBrg,pitch:cfg.view3d?52:0,zoom:v>25?15.8:v>14?16.6:17.4,offset:[0,Math.round(innerHeight*.17)],duration:1000,easing:t=>t});
+    camZoom=v>25?15.8:v>14?16.6:17.4;if(!glide)glide=requestAnimationFrame(glideStep);
   }else map.easeTo({center:[pos.lon,pos.lat],bearing:0,pitch:0,zoom:Math.max(map.getZoom(),16),duration:1000,easing:t=>t});
 }
 function muteIcon(){$('mute').innerHTML=ico(cfg.voice?'spk':'spkoff');}
@@ -843,8 +859,8 @@ function onFix(f){
   if(cfg.sim&&!f.sim)return;   // in simulatie telt de echte gps niet mee
   const prev=pos;
   if(f.heading==null||isNaN(f.heading))f.heading=prev?prev.heading:null;
-  pos=f;
-  if(!me)me=new maplibregl.Marker({element:mkEl('<div class="me"><svg viewBox="0 0 20 20" width="30" height="30"><path d="M10 1.5L17.5 17.5L10 13.5L2.5 17.5Z" fill="#1b1200"/></svg></div>'),rotationAlignment:'map',pitchAlignment:'map'}).setLngLat([f.lon,f.lat]).addTo(map);else me.setLngLat([f.lon,f.lat]);
+  f.at=performance.now();pos=f;
+  if(!me)me=new maplibregl.Marker({element:mkEl('<div class="me"><svg viewBox="0 0 20 20" width="30" height="30"><path d="M10 1.5L17.5 17.5L10 13.5L2.5 17.5Z" fill="#1b1200"/></svg></div>'),rotationAlignment:'map',pitchAlignment:'map'}).setLngLat([f.lon,f.lat]).addTo(map);else if(!glide)me.setLngLat([f.lon,f.lat]);
   if(f.heading!=null)me.setRotation(f.heading);
   if(!prev&&!dest){map.jumpTo({center:[f.lon,f.lat],zoom:15.5,pitch:cfg.view3d?55:0});applyStyle();}
   if(prev&&!f.sim&&!prev.sim&&(f.acc||0)<40)learnFix(prev,f);
