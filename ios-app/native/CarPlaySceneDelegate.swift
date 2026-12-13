@@ -173,7 +173,6 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
 
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
-        NSLog("SLUIPTEST marge links %.0f boven %.0f breedte %.0f hoogte %.0f", view.safeAreaInsets.left, view.safeAreaInsets.top, view.bounds.width, view.bounds.height)
     }
 
     func laneSymbol(_ angle: Double) -> String {
@@ -367,7 +366,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
             // De kaart houdt zelf al rekening met de balken van CarPlay (afslagpaneel, knoppen); die marge hier nog eens optellen
             // schoof de auto naar de hoek. Alleen tijdens de rit de auto iets onder het midden zetten, zodat je verder vooruit kijkt.
             let free = view.bounds.height - view.safeAreaInsets.top - view.safeAreaInsets.bottom
-            let pad = UIEdgeInsets(top: s.navigating ? max(0, free * 0.5) : 0, left: 0, bottom: 0, right: 0)
+            let pad = UIEdgeInsets(top: s.navigating ? max(0, free * 0.36) : 0, left: 0, bottom: 0, right: 0)
             map.setCamera(cam, withDuration: 0.9, animationTimingFunction: CAMediaTimingFunction(name: .linear), edgePadding: pad, completionHandler: nil)
         }
     }
