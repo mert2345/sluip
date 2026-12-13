@@ -293,7 +293,7 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='12 dec 10:40';let newVer='';
+const VER='13 dec 14:50';let newVer='';
 /* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
 const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
 const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
@@ -1243,8 +1243,8 @@ function navUpdate(){
     const th=$('then');
     if(nx&&nx.off-x.off<250){th.innerHTML='<span class="mut">Daarna</span>'+manIcon(nx,26)+'<span>'+esc(/^ARRIVE/.test(nx.man)?'bestemming':(nx.street||cap(phrase(nx))))+'</span>';th.style.display='flex';}else th.style.display='none';
   }
-  /* rijstroken: tonen zodra je op het stuk rijdt, of er binnen 250 m aankomt */
-  const sec=laneAt(active,curLoc.off)||active.lanes.find(q=>q.a>curLoc.off&&q.a-curLoc.off<250);
+  /* rijstroken: tonen zodra je op het stuk rijdt, of er binnen 20 seconden rijden aankomt (minstens 250 m, hoogstens 800 m) */
+  const sec=laneAt(active,curLoc.off)||active.lanes.find(q=>q.a>curLoc.off&&q.a-curLoc.off<Math.min(800,Math.max(250,(pos.speed||0)*20)));
   const show=sec&&sec.lanes.length>1&&sec.lanes.some(l=>l.follow)?sec:null;
   if(show!==laneKey){carLanes=show?show.lanes.map(l=>l.dirs.map(d=>ANG[d]??0).join('/')+(l.follow?'>'+(ANG[l.follow]??0):'')).join(';'):'';laneKey=show;$('lanes').innerHTML=show?laneHtml(show):'';$('lanes').style.display=show?'flex':'none';}
   /* spraak in stappen: ver vooraf, kort vooraf en op het moment zelf */

@@ -144,22 +144,45 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 
-    // Rijstroken bovenaan op de kaart: de strook die je moet nemen in amber, de rest grijs
+    // Rijstroken onder het afslagpaneel van CarPlay (links): de strook die je moet nemen in amber, de rest grijs
+    var laneX: NSLayoutConstraint?
+    var laneY: NSLayoutConstraint?
     func setupLanes() {
         lanePanel.axis = .horizontal
-        lanePanel.spacing = 4
+        lanePanel.spacing = 3
         lanePanel.isUserInteractionEnabled = false
-        lanePanel.backgroundColor = UIColor(red: 0.063, green: 0.078, blue: 0.094, alpha: 0.92)
+        lanePanel.backgroundColor = UIColor(red: 0.063, green: 0.078, blue: 0.094, alpha: 0.94)
         lanePanel.layer.cornerRadius = 10
         lanePanel.isLayoutMarginsRelativeArrangement = true
-        lanePanel.layoutMargins = UIEdgeInsets(top: 4, left: 8, bottom: 4, right: 8)
+        lanePanel.layoutMargins = UIEdgeInsets(top: 4, left: 5, bottom: 4, right: 5)
         lanePanel.translatesAutoresizingMaskIntoConstraints = false
         lanePanel.isHidden = true
         view.addSubview(lanePanel)
-        NSLayoutConstraint.activate([
-            lanePanel.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
-            lanePanel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6)
-        ])
+        laneX = lanePanel.centerXAnchor.constraint(equalTo: view.leadingAnchor, constant: 100)
+        laneY = lanePanel.topAnchor.constraint(equalTo: view.topAnchor, constant: 120)
+        NSLayoutConstraint.activate([laneX!, laneY!])
+    }
+
+    // Het afslagpaneel beslaat de linker veilige marge; de strook komt daar middenonder, boven de aankomstbalk
+    func placeLanes() {
+        let left = view.safeAreaInsets.left
+        if left > 80 {
+            laneX?.constant = left / 2 + 4
+            laneY?.constant = view.bounds.height * 0.55
+        } else {
+            laneX?.constant = view.bounds.width / 2
+            laneY?.constant = view.safeAreaInsets.top + 6
+        }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        placeLanes()
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        placeLanes()
     }
 
     func laneSymbol(_ angle: Double) -> String {
@@ -185,16 +208,32 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         guard parts.count >= 2 else { return }
         for part in parts {
             let halves = part.split(separator: ">", omittingEmptySubsequences: false)
-            let angles = (halves.first ?? "").split(separator: "/").compactMap { Double($0) }
+            var angles = (halves.first ?? "").split(separator: "/").compactMap { Double($0) }
             let follow: Double? = halves.count > 1 ? Double(halves[1]) : nil
-            let config = UIImage.SymbolConfiguration(pointSize: 18, weight: .bold)
-            let icon = UIImageView(image: UIImage(systemName: laneSymbol(follow ?? angles.first ?? 0), withConfiguration: config))
-            icon.tintColor = follow != nil ? sluipAmber : UIColor(white: 1, alpha: 0.35)
-            icon.contentMode = .center
-            icon.translatesAutoresizingMaskIntoConstraints = false
-            icon.widthAnchor.constraint(equalToConstant: 28).isActive = true
-            icon.heightAnchor.constraint(equalToConstant: 28).isActive = true
-            lanePanel.addArrangedSubview(icon)
+            if angles.isEmpty { angles = [follow ?? 0] }
+            if let f = follow, !angles.contains(f) { angles.append(f) }
+            angles.sort()
+            // Eén vakje per rijstrook met al zijn richtingen (bijv. rechtdoor én rechtsaf), net als op de telefoon
+            let lane = UIStackView()
+            lane.axis = .horizontal
+            lane.spacing = 0
+            lane.alignment = .center
+            lane.isLayoutMarginsRelativeArrangement = true
+            lane.layoutMargins = UIEdgeInsets(top: 2, left: 3, bottom: 2, right: 3)
+            lane.layer.cornerRadius = 7
+            lane.backgroundColor = follow != nil ? sluipAmber.withAlphaComponent(0.22) : UIColor(white: 1, alpha: 0.06)
+            let size: CGFloat = angles.count > 1 ? 14 : 18
+            let config = UIImage.SymbolConfiguration(pointSize: size, weight: .bold)
+            for angle in angles.prefix(3) {
+                let icon = UIImageView(image: UIImage(systemName: laneSymbol(angle), withConfiguration: config))
+                icon.tintColor = follow == nil ? UIColor(white: 1, alpha: 0.4) : (angle == follow ? sluipAmber : UIColor(white: 1, alpha: 0.28))
+                icon.contentMode = .center
+                icon.translatesAutoresizingMaskIntoConstraints = false
+                icon.widthAnchor.constraint(equalToConstant: size + 6).isActive = true
+                icon.heightAnchor.constraint(equalToConstant: 26).isActive = true
+                lane.addArrangedSubview(icon)
+            }
+            lanePanel.addArrangedSubview(lane)
         }
     }
 
