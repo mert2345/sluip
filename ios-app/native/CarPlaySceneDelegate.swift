@@ -65,8 +65,20 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         locationManager.distanceFilter = kCLDistanceFilterNone
         locationManager.allowsBackgroundLocationUpdates = true
         locationManager.startUpdatingLocation()
-        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 20, maximum: 60, preferred: 30)
+    }
+
+    // De beeldklok moet van het autoscherm komen: een gewone CADisplayLink volgt het iPhone-scherm en staat stil
+    // zodra de telefoon op slot gaat. Dan bewoog er niets meer en was het pijltje weg.
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        startTicker()
+    }
+
+    func startTicker() {
+        ticker?.invalidate()
+        guard let screen = view.window?.screen else { return }
+        guard let link = screen.displayLink(withTarget: self, selector: #selector(tick(_:))) else { return }
+        link.preferredFramesPerSecond = 30
         link.add(to: .main, forMode: .common)
         ticker = link
     }
@@ -89,8 +101,9 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         guard map != nil, styleReady else { return }
         let s = CarState.shared
         guard s.navigating, follow, let target = predicted() else { shownCoord = nil; return }
-        let dt = lastTick == 0 ? 1.0 / 30 : min(link.timestamp - lastTick, 0.1)
-        lastTick = link.timestamp
+        let now = CACurrentMediaTime()
+        let dt = lastTick == 0 ? 1.0 / 30 : min(now - lastTick, 0.1)
+        lastTick = now
         // Zacht naar de voorspelling toe: binnen ±0,3 s bijgetrokken, grote sprongen (> 80 m) meteen
         let k = 1 - exp(-dt / 0.3)
         if var c = shownCoord, abs(c.latitude - target.latitude) < 0.0007, abs(c.longitude - target.longitude) < 0.0011 {
@@ -437,8 +450,21 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
             if !markItems.isEmpty { map.addAnnotations(markItems) }
         }
         guard let p = lastLocation?.coordinate ?? s.position else { return }
-        // Tijdens de rit met volgen aan beweegt tick() het pijltje en de kaart per beeldje
-        if s.navigating && follow { return }
+        // Tijdens de rit met volgen aan beweegt tick() het pijltje en de kaart per beeldje.
+        // Loopt die klok niet (meer dan een halve seconde geen beeldje), dan valt de kaart terug op de oude manier.
+        if s.navigating && follow && CACurrentMediaTime() - lastTick < 0.5 { return }
+        if s.navigating && follow {
+            if ticker == nil { startTicker() }
+            me.coordinate = p
+            if !meAdded {
+                map.addAnnotation(me)
+                meAdded = true
+            }
+            shownCoord = nil
+            shownHeading = s.heading
+            map.setCamera(driveCamera(p, s), withDuration: 0.5, animationTimingFunction: CAMediaTimingFunction(name: .linear), edgePadding: drivePadding(s), completionHandler: nil)
+            return
+        }
         me.coordinate = p
         if !meAdded {
             map.addAnnotation(me)
