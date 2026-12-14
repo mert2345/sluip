@@ -54,6 +54,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         map.compassView.isHidden = true
         map.setCenter(CLLocationCoordinate2D(latitude: 52.2, longitude: 5.3), zoomLevel: 6.5, animated: false)
         view.addSubview(map)
+        setupMe()
         setupSpeed()
         setupLanes()
         locationManager.delegate = self
@@ -118,10 +119,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         shownHeading = (shownHeading + diff * (1 - exp(-dt / 0.4)) + 360).truncatingRemainder(dividingBy: 360)
         guard let c = shownCoord else { return }
         me.coordinate = c
-        if !meAdded {
-            map.addAnnotation(me)
-            meAdded = true
-        }
+        showMe()
         map.setCamera(driveCamera(c, s), withDuration: 0, animationTimingFunction: nil, edgePadding: drivePadding(s), completionHandler: nil)
     }
 
@@ -355,6 +353,50 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         update(state: CarState.shared)
     }
 
+    // Het pijltje is een gewone laag boven de kaart in plaats van een kaartmarkering: in de auto werd de markering
+    // tijdens de rit niet meer getekend. Bij elk getekend kaartbeeld zetten we hem op de plek van je positie.
+    let meView = UIView(frame: CGRect(x: 0, y: 0, width: 34, height: 34))
+    func setupMe() {
+        meView.layer.cornerRadius = 17
+        meView.layer.borderWidth = 3
+        meView.layer.borderColor = UIColor.white.cgColor
+        meView.backgroundColor = sluipAmber
+        meView.layer.shadowColor = UIColor.black.cgColor
+        meView.layer.shadowOpacity = 0.5
+        meView.layer.shadowRadius = 4
+        meView.layer.shadowOffset = CGSize(width: 0, height: 2)
+        let arrow = UIImageView(image: UIImage(systemName: "location.north.fill"))
+        arrow.tintColor = UIColor(red: 0.11, green: 0.07, blue: 0, alpha: 1)
+        arrow.contentMode = .scaleAspectFit
+        arrow.frame = meView.bounds.insetBy(dx: 8, dy: 8)
+        meView.addSubview(arrow)
+        meView.isUserInteractionEnabled = false
+        meView.isHidden = true
+        view.addSubview(meView)
+    }
+
+    func showMe() {
+        meAdded = true
+        placeMe()
+    }
+
+    func placeMe() {
+        guard meAdded, map != nil else { return }
+        let pt = map.convert(me.coordinate, toPointTo: view)
+        guard pt.x.isFinite, pt.y.isFinite else { meView.isHidden = true; return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        meView.center = pt
+        CATransaction.commit()
+        meView.isHidden = !view.bounds.insetBy(dx: -20, dy: -20).contains(pt)
+        // Kijkt de kaart niet in de rijrichting (vrij rondkijken), dan draait het pijltje zelf mee
+        let turn = (CarState.shared.heading - map.direction) * .pi / 180
+        meView.transform = CarState.shared.navigating && follow ? .identity : CGAffineTransform(rotationAngle: turn)
+    }
+
+    func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) { placeMe() }
+    func mapViewRegionIsChanging(_ mapView: MLNMapView) { placeMe() }
+
     func mapView(_ mapView: MLNMapView, viewFor annotation: MLNAnnotation) -> MLNAnnotationView? {
         if let mark = annotation as? SluipMark {
             let id = "mark-" + mark.kind
@@ -456,20 +498,14 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         if s.navigating && follow {
             if ticker == nil { startTicker() }
             me.coordinate = p
-            if !meAdded {
-                map.addAnnotation(me)
-                meAdded = true
-            }
+            showMe()
             shownCoord = nil
             shownHeading = s.heading
             map.setCamera(driveCamera(p, s), withDuration: 0.5, animationTimingFunction: CAMediaTimingFunction(name: .linear), edgePadding: drivePadding(s), completionHandler: nil)
             return
         }
         me.coordinate = p
-        if !meAdded {
-            map.addAnnotation(me)
-            meAdded = true
-        }
+        showMe()
         if follow {
             shownHeading = 0
             let cam = MLNMapCamera(lookingAtCenter: p, altitude: altitude * 5.5, pitch: 0, heading: 0)
