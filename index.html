@@ -300,7 +300,7 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='16 dec 12:00';let newVer='';
+const VER='16 dec 13:30';let newVer='';
 /* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
 const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
 const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
@@ -1296,7 +1296,8 @@ function shareEta(){
 async function nextLeg(){
   if(legBusy)return;legBusy=true;
   try{
-    const list=await fetchAll(pos,plan[1]);if(!list.length)throw new Error('Geen route naar de volgende stop');
+    const list=await fetchAll(pos,plan[1]);if(!navigating||plan.length<2){legBusy=false;return;}   // intussen gestopt: niets meer doen
+    if(!list.length)throw new Error('Geen route naar de volgende stop');
     const done=plan.shift();dest=plan[0];savePlan();logKm(done.name);
     if(!cfg.sim){trips.push({n:done.name,t:startT,p:Math.round(startPred),a:Math.round((Date.now()-startT)/1000)});trips=trips.slice(-200);store.set('sluip.trips',trips);if(!routeSwitched)learnBias(startTimes,(Date.now()-startT)/1000-pausedS);}
     say('De route gaat verder naar '+dest.name+'.');toast('Tussenstop bereikt: '+done.name,6000);
