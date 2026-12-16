@@ -6,6 +6,8 @@ final class CarState {
     static let shared = CarState()
     var route: [CLLocationCoordinate2D] = []
     var routeVersion = 0
+    // Telt alleen bij een echt andere rit (andere bestemming of eindpunt); alleen dan begint CarPlay een nieuwe navigatiesessie
+    var tripVersion = 0
     var dest = ""
     var position: CLLocationCoordinate2D?
     var heading: Double = 0
@@ -19,6 +21,7 @@ final class CarState {
     var remS: Double = 0
     var leftM: Double = 0
     var onChange: (() -> Void)?
+    var onDash: (() -> Void)?
     // Rijstroken ("0;0/90>90": per strook de richtingen, na > de te volgen richting), meldingen op de kaart, routekeuze en waarschuwingen
     var lanes = ""
     // Snelheid uit de app (terugval als de kaart zelf geen gps-snelheid heeft) en maximumsnelheid op dit stuk van de route (0 = onbekend)
@@ -55,7 +58,19 @@ final class CarState {
         runJS?("window.sluipCar && window.sluipCar('\(command)', \(a))")
     }
 
+    // Alleen op de main-thread aanroepen (daar leest CarPlay de toestand)
+    func setRoute(_ pts: [CLLocationCoordinate2D], dest newDest: String) {
+        var same = false
+        if newDest == dest, let a = route.last, let b = pts.last {
+            same = CLLocation(latitude: a.latitude, longitude: a.longitude).distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude)) < 100
+        }
+        route = pts
+        dest = newDest
+        routeVersion += 1
+        if !same { tripVersion += 1 }
+    }
+
     func changed() {
-        DispatchQueue.main.async { self.onChange?() }
+        DispatchQueue.main.async { self.onChange?(); self.onDash?() }
     }
 }
