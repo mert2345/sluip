@@ -717,6 +717,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
 
     // Kort bericht uit de app, verdwijnt vanzelf
     func showNote(_ text: String) {
+        NSLog("SLUIPTEST note ic=%@ presented=%@", interfaceController == nil ? "nee" : "ja", String(describing: interfaceController?.presentedTemplate))
         guard let ic = interfaceController, !text.isEmpty, ic.presentedTemplate == nil else { return }
         let alert = CPAlertTemplate(titleVariants: [text], actions: [CPAlertAction(title: "OK", style: .default) { [weak self] _ in
             self?.interfaceController?.dismissTemplate(animated: true) { _, _ in }
@@ -946,6 +947,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
                 let t = CPTrip(origin: origin, destination: destination, routeChoices: [choice])
                 trip = t
                 session = mapTemplate.startNavigationSession(for: t)
+                NSLog("SLUIPTEST sessie gestart trip=%d", s.tripVersion)
                 lastTrip = s.tripVersion
                 lastKey = ""
             }
