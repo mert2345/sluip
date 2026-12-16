@@ -541,7 +541,10 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     var trip: CPTrip?
     var maneuver: CPManeuver?
     var lastKey = ""
-    var lastRoute = -1
+    var lastTrip = -1
+    // CarPlay geeft bij het verslepen de totale verschuiving sinds het begin van het gebaar; wij schuiven alleen het verschil
+    var lastPan = CGPoint.zero
+    var searchWork: DispatchWorkItem?
     var barState = ""
     var panning = false
     var searchDone: (([CPListItem]) -> Void)?
@@ -594,6 +597,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         CarState.shared.onList = { [weak self] in self?.showList() }
         CarState.shared.onNote = { [weak self] t in self?.showNote(t) }
         refresh()
+        // Routekeuze die al klaarstond (bijvoorbeeld via de Thuis-knop op het dashboard voordat dit scherm er was)
+        if CarState.shared.preview, !CarState.shared.options.isEmpty { showOptions() }
     }
 
     func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
@@ -619,10 +624,16 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     // Kaart verslepen: met de vinger, of met de pijlen in de versleepstand
     func mapTemplateDidBeginPanGesture(_ mapTemplate: CPMapTemplate) {
         mapVC?.follow = false
+        lastPan = .zero
     }
 
     func mapTemplate(_ mapTemplate: CPMapTemplate, didUpdatePanGestureWithTranslation translation: CGPoint, velocity: CGPoint) {
-        mapVC?.pan(by: translation)
+        mapVC?.pan(by: CGPoint(x: translation.x - lastPan.x, y: translation.y - lastPan.y))
+        lastPan = translation
+    }
+
+    func mapTemplate(_ mapTemplate: CPMapTemplate, didEndPanGestureWithVelocity velocity: CGPoint) {
+        lastPan = .zero
     }
 
     func mapTemplate(_ mapTemplate: CPMapTemplate, panWith direction: CPMapTemplate.PanDirection) {
@@ -837,6 +848,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     func searchTemplate(_ searchTemplate: CPSearchTemplate, updatedSearchText searchText: String, completionHandler: @escaping ([CPListItem]) -> Void) {
         searchDone?([])
         searchDone = nil
+        searchWork?.cancel()
         let q = searchText.trimmingCharacters(in: .whitespaces)
         if searchMode == "ai" {
             // Vertel je route: de hele zin gaat naar de app zodra je hem kiest of op Zoek drukt
@@ -850,7 +862,10 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         guard q.count >= 3 else { completionHandler([]); return }
         searchDone = completionHandler
         searchQuery = q
-        CarState.shared.js("search", q)
+        // Pas zoeken als je even stopt met typen (±350 ms), niet bij elke letter
+        let work = DispatchWorkItem { CarState.shared.js("search", q) }
+        searchWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
     }
 
     func deliverResults(_ q: String) {
@@ -887,7 +902,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         let s = CarState.shared
         mapVC?.update(state: s)
         guard let mapTemplate = mapTemplate else { return }
-        if s.navigating, previewTrip != nil {
+        // Ook na `end` (route leeg): routekeuze weghalen, terug naar de vrije kaart
+        if previewTrip != nil, s.navigating || s.route.isEmpty {
             mapTemplate.hideTripPreviews()
             previewTrip = nil
             mapVC?.follow = true
@@ -919,7 +935,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
             }
         }
         if s.navigating {
-            if session == nil || lastRoute != s.routeVersion {
+            // Alleen een nieuwe sessie bij een andere rit; een bijgewerkte lijn naar dezelfde bestemming laat de sessie doorlopen
+            if session == nil || lastTrip != s.tripVersion {
                 session?.cancelTrip()
                 let zero = CLLocationCoordinate2D(latitude: 0, longitude: 0)
                 let origin = MKMapItem(placemark: MKPlacemark(coordinate: s.position ?? s.route.first ?? zero))
@@ -929,7 +946,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
                 let t = CPTrip(origin: origin, destination: destination, routeChoices: [choice])
                 trip = t
                 session = mapTemplate.startNavigationSession(for: t)
-                lastRoute = s.routeVersion
+                lastTrip = s.tripVersion
                 lastKey = ""
             }
             guard let session = session, let trip = trip else { return }

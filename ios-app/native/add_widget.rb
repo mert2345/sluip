@@ -11,7 +11,7 @@ app = proj.targets.find { |t| t.name == 'App' } or abort('App-target niet gevond
 abort('Widget-target bestaat al') if proj.targets.any? { |t| t.name == 'SluipWidgets' }
 
 # 1. eigen bestanden in de app
-app_files = %w[SluipAttributes.swift SluipLivePlugin.swift SluipViewController.swift CarState.swift CarPlaySceneDelegate.swift PhoneSceneDelegate.swift]
+app_files = %w[SluipAttributes.swift SluipLivePlugin.swift SluipViewController.swift CarState.swift CarPlaySceneDelegate.swift DashboardSceneDelegate.swift PhoneSceneDelegate.swift]
 app_files.each { |f| FileUtils.cp(File.join(native, f), app_dir) }
 FileUtils.cp(File.join(native, 'App.entitlements'), app_dir)
 app_group = proj.main_group.children.find { |g| g.respond_to?(:path) && g.path == 'App' } || proj.main_group

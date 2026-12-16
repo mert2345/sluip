@@ -77,6 +77,9 @@ jobs:
           # het iPhone-scherm van Capacitor zelf laten staan; alleen als het ontbreekt een eigen aanmelden
           c.setdefault('UIWindowSceneSessionRoleApplication',[{'UISceneConfigurationName':'Phone','UISceneDelegateClassName':'$(PRODUCT_MODULE_NAME).PhoneSceneDelegate','UISceneStoryboardFile':'Main'}])
           c['CPTemplateApplicationSceneSessionRoleApplication']=[{'UISceneClassName':'CPTemplateApplicationScene','UISceneConfigurationName':'Default Configuration','UISceneDelegateClassName':'$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate'}]
+          # CarPlay-dashboard (afslag naast de muziek, met Thuis/Werk-snelknoppen)
+          c['CPTemplateApplicationDashboardSceneSessionRoleApplication']=[{'UISceneClassName':'CPTemplateApplicationDashboardScene','UISceneConfigurationName':'Dashboard','UISceneDelegateClassName':'$(PRODUCT_MODULE_NAME).DashboardSceneDelegate'}]
+          d['CPSupportsDashboardNavigationScene']=True
           plistlib.dump(d,open(p,'wb'))
           # dezelfde naam als het iPhone-scherm: de AppDelegate van Capacitor vraagt elk scherm op onder de naam 'Default Configuration'
           print('Schermen aangemeld:',list(d['UIApplicationSceneManifest']['UISceneConfigurations']))
@@ -88,12 +91,13 @@ jobs:
           m=re.search(r'configurationForConnecting[^{]*\{\n',t)
           if m and 'CarPlaySceneDelegate' not in t:
               ins='        if connectingSceneSession.role == .carTemplateApplication {\n            let car = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)\n            car.delegateClass = CarPlaySceneDelegate.self\n            return car\n        }\n'
+              ins+='        if connectingSceneSession.role == .carTemplateApplicationDashboard {\n            let dash = UISceneConfiguration(name: "Dashboard", sessionRole: connectingSceneSession.role)\n            dash.delegateClass = DashboardSceneDelegate.self\n            return dash\n        }\n'
               t=t[:m.end()]+ins+t[m.end():]
               if 'import CarPlay' not in t: t='import CarPlay\n'+t
               open(p,'w').write(t);print('AppDelegate aangepast')
           else: print('AppDelegate niet aangepast (methode ontbreekt of al gedaan)')
           PY
-          grep -n -A14 'configurationForConnecting' ios/App/App/AppDelegate.swift || true
+          grep -n -A19 'configurationForConnecting' ios/App/App/AppDelegate.swift || true
           # Het iPhone-scherm gebruikt de gedeelde webweergave (met onze plugin) in plaats van een kale Capacitor-weergave
           grep -q 'rootViewController = CAPBridgeViewController()' ios/App/App/SceneDelegate.swift || { echo "::error::SceneDelegate van Capacitor is anders dan verwacht"; cat ios/App/App/SceneDelegate.swift; exit 1; }
           sed -i '' 's/window?.rootViewController = CAPBridgeViewController()/SluipWeb.detach(); window?.rootViewController = SluipWeb.shared/' ios/App/App/SceneDelegate.swift
