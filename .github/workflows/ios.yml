@@ -91,7 +91,7 @@ jobs:
           m=re.search(r'configurationForConnecting[^{]*\{\n',t)
           if m and 'CarPlaySceneDelegate' not in t:
               ins='        if connectingSceneSession.role == .carTemplateApplication {\n            let car = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)\n            car.delegateClass = CarPlaySceneDelegate.self\n            return car\n        }\n'
-              ins+='        if connectingSceneSession.role == .carTemplateApplicationDashboard {\n            let dash = UISceneConfiguration(name: "Dashboard", sessionRole: connectingSceneSession.role)\n            dash.delegateClass = DashboardSceneDelegate.self\n            return dash\n        }\n'
+              ins+='        if connectingSceneSession.role.rawValue == "CPTemplateApplicationDashboardSceneSessionRoleApplication" {\n            let dash = UISceneConfiguration(name: "Dashboard", sessionRole: connectingSceneSession.role)\n            dash.delegateClass = DashboardSceneDelegate.self\n            return dash\n        }\n'
               t=t[:m.end()]+ins+t[m.end():]
               if 'import CarPlay' not in t: t='import CarPlay\n'+t
               open(p,'w').write(t);print('AppDelegate aangepast')
