@@ -293,7 +293,7 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='13 dec 22:50';let newVer='';
+const VER='16 dec 09:35';let newVer='';
 /* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
 const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
 const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
@@ -827,6 +827,8 @@ function draw(){
 }
 /* vloeiend rijden: de gps meet maar één keer per seconde. Per beeldje rekenen we vooruit (snelheid × richting, hoogstens 2 s)
    en schuiven pijltje en kaart zacht naar die voorspelling, in plaats van elke seconde een sprong met een vertraagde kaart erachter */
+/* zolang een vinger op de kaart ligt niet zelf bewegen: jumpTo brak het verschuiven af, waardoor je tijdens de rit niet kon rondkijken */
+let touching=0;const cc=map.getCanvasContainer();cc.addEventListener('pointerdown',()=>touching++);addEventListener('pointerup',()=>touching=Math.max(0,touching-1));addEventListener('pointercancel',()=>touching=0);cc.addEventListener('wheel',()=>{if(navigating&&follow){follow=false;$('recenter').style.display='block';}},{passive:true});
 let glide=0,glideT=0,shown=null,shownBrg=null,shownZoom=null,camZoom=17;
 function guess(){const v=pos.speed||0;if(v<0.8||pos.heading==null||!pos.at)return[pos.lon,pos.lat];
   const dt=Math.min(Math.max((performance.now()-pos.at)/1000,0),2),d=v*dt,r=pos.heading*Math.PI/180;
@@ -839,7 +841,7 @@ function glideStep(t){
   if(shownBrg==null)shownBrg=camBrg||0;let df=((camBrg-shownBrg)%360+540)%360-180;shownBrg=(shownBrg+df*(1-Math.exp(-dt/.4))+360)%360;
   shownZoom=shownZoom==null?camZoom:shownZoom+(camZoom-shownZoom)*(1-Math.exp(-dt/1.2));
   if(me)me.setLngLat(shown);
-  map.jumpTo({center:shown,bearing:shownBrg,pitch:cfg.view3d?52:0,zoom:shownZoom,padding:{top:Math.round(innerHeight*.34),bottom:0,left:0,right:0}});
+  if(!touching)map.jumpTo({center:shown,bearing:shownBrg,pitch:cfg.view3d?52:0,zoom:shownZoom,padding:{top:Math.round(innerHeight*.34),bottom:0,left:0,right:0}});
   glide=requestAnimationFrame(glideStep);}
 /* tijdens het rijden: kaart draait mee met de rijrichting, gekanteld, met de auto onderin beeld */
 function camera(){
@@ -848,7 +850,7 @@ function camera(){
   if(cfg.rotate){
     camBrg=active&&curLoc&&curLoc.d<40?pointAt(active,curLoc.off+12).brg:(v>2&&pos.heading!=null?pos.heading:camBrg);
     camZoom=v>25?15.8:v>14?16.6:17.4;if(!glide)glide=requestAnimationFrame(glideStep);
-  }else map.easeTo({center:[pos.lon,pos.lat],bearing:0,pitch:0,zoom:Math.max(map.getZoom(),16),duration:1000,easing:t=>t});
+  }else map.easeTo({center:[pos.lon,pos.lat],bearing:0,pitch:0,zoom:Math.max(map.getZoom(),16),padding:{top:0,bottom:0,left:0,right:0},duration:1000,easing:t=>t});   // de rand van het routeoverzicht (onder 320 px) bleef anders hangen en schoof het pijltje uit beeld
 }
 function muteIcon(){$('mute').innerHTML=ico(cfg.voice?'spk':'spkoff');}
 $('aiBtn').innerHTML=ico('spark');$('gear').innerHTML=ico('gear');$('rep').innerHTML=ico('warn');$('recenter').innerHTML=ico('tgt');muteIcon();
