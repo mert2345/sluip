@@ -300,7 +300,7 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='16 dec 13:30';let newVer='';
+const VER='18 dec 06:33';let newVer='';
 /* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
 const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
 const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
