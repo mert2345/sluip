@@ -75,6 +75,19 @@ try {
   if (!(await page.$('meta[http-equiv="Content-Security-Policy"]'))) meld('de Content-Security-Policy ontbreekt');
   if (await page.evaluate(() => { const k = document.querySelector('#key'); return !k || k.type !== 'password'; })) meld('het veld voor de API-sleutel is geen wachtwoordveld meer');
 
+  // Bronvermelding van een kaartbron mag geen eigen HTML op de pagina zetten (GHSA-jrc7-96c5-q579); tekst en https-links blijven.
+  const bron = await page.evaluate(async () => {
+    /* global map */
+    for (let i = 0; i < 40 && !map.isStyleLoaded(); i++) await new Promise((r) => setTimeout(r, 250));
+    map.addSource('proef', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: '<b>Proefbron</b> <a href="https://example.org/">link</a>' });
+    map.addLayer({ id: 'proef', type: 'circle', source: 'proef' });
+    await new Promise((r) => setTimeout(r, 1500));
+    const el = document.querySelector('.maplibregl-ctrl-attrib-inner');
+    return { tekst: el.textContent, vet: !!el.querySelector('b'), link: !!el.querySelector('a[href="https://example.org/"]') };
+  });
+  if (bron.vet) meld('de bronvermelding laat HTML van buiten door');
+  if (!bron.tekst.includes('Proefbron') || !bron.link) meld('de bronvermelding van de kaart ontbreekt of mist haar links');
+
   // Zonder sleutel hoort de app om de instellingen te vragen of ze te kunnen openen.
   if (!(await zichtbaar('#modal'))) {
     if (await zichtbaar('#gear')) { await page.click('#gear'); await page.waitForTimeout(800); }
