@@ -299,7 +299,7 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='19 dec 02:20';let newVer='';
+const VER='19 dec 14:25';let newVer='';
 /* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
 const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
 const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
@@ -573,15 +573,19 @@ function overlap(a,b){let n=0,hit=0;const step=Math.max(1,Math.floor(a.pts.lengt
 
 /* TomTom-teller: gratis zijn per dag 2.500 aanvragen (routes, zoeken, verkeersmeldingen) en 50.000 kaarttegels; de teller begint om middernacht UTC opnieuw.
    De telling is die van dit toestel; het echte verbruik staat in je TomTom-account. */
-const TT_LIM={n:2500,t:50000};let ttUse=store.get('sluip.tt',{d:'',n:0,t:0,w:0});
-function ttDay(){const d=new Date().toISOString().slice(0,10);if(ttUse.d!==d)ttUse={d,n:0,t:0,w:0};return ttUse;}
-function ttCount(kind){const u=ttDay();u[kind]++;if(kind==='n'||u.t%25===0)store.set('sluip.tt',u);if(typeof window!=='undefined'&&window.ttWarn)window.ttWarn();}
-function ttFrac(){const u=ttDay();return Math.max(u.n/TT_LIM.n,u.t/TT_LIM.t);}
-function ttText(){const u=ttDay(),f=x=>x.toLocaleString('nl-NL');return'TomTom vandaag: '+f(u.n)+' van '+f(TT_LIM.n)+' aanvragen · '+f(u.t)+' van '+f(TT_LIM.t)+' kaarttegels (gratis daglimiet)';}
+/* Gratis TomTom-tegoed telt per maand en per dienst (MyTomTom, gecontroleerd 19 dec 2026): routes 20.000, zoeken 2.500, incidenten 2.500, verkeerstegels 200.000 */
+const TT_LIM={r:20000,s:2500,i:2500,t:200000},TT_NAME={r:'routes',s:'zoekopdrachten',i:'verkeersmeldingen',t:'kaarttegels'};
+let ttUse=store.get('sluip.tt',{d:''});
+// shortcut: beginstand van december 2026 overgenomen uit het TomTom-dashboard, omdat de oude teller per dag telde; daarna telt de app zelf
+function ttDay(){const d=new Date().toISOString().slice(0,7);if(ttUse.d!==d)ttUse=d==='2026-12'?{d,r:2250,s:170,i:380,t:73200,w:0}:{d,r:0,s:0,i:0,t:0,w:0};return ttUse;}
+function ttKind(url){return /\/search\//.test(url)?'s':/incidentDetails/.test(url)?'i':'r';}
+function ttCount(kind){const u=ttDay();u[kind]=(u[kind]||0)+1;if(kind!=='t'||u.t%25===0)store.set('sluip.tt',u);if(typeof window!=='undefined'&&window.ttWarn)window.ttWarn();}
+function ttFrac(){const u=ttDay();return Math.max(...Object.keys(TT_LIM).map(k=>(u[k]||0)/TT_LIM[k]));}
+function ttText(){const u=ttDay(),f=x=>x.toLocaleString('nl-NL');return'TomTom deze maand (gratis tegoed): '+Object.keys(TT_LIM).map(k=>f(u[k]||0)+' van '+f(TT_LIM[k])+' '+TT_NAME[k]).join(' · ');}
 async function api(url,opt){const tom=/api\.tomtom\.com/.test(url);
-  if(tom){const u=ttDay();if(u.n>=TT_LIM.n)throw Object.assign(new Error('Gratis daglimiet van TomTom bereikt – morgen werkt het weer'),{status:429});ttCount('n');}
+  if(tom){const u=ttDay(),k=ttKind(url);if((u[k]||0)>=TT_LIM[k])throw Object.assign(new Error('Gratis maandtegoed van TomTom voor '+TT_NAME[k]+' is op – volgende maand werkt het weer'),{status:429});ttCount(k);}
   const r=await fetch(url,opt);
-  if(tom&&r.status===403){const b=await r.clone().text().catch(()=>'');if(/limit|quota/i.test(b)){const u=ttDay();u.n=Math.max(u.n,TT_LIM.n);store.set('sluip.tt',u);throw Object.assign(new Error('Gratis daglimiet van TomTom bereikt – morgen werkt het weer'),{status:429});}}
+  if(tom&&r.status===403){const b=await r.clone().text().catch(()=>'');if(/limit|quota/i.test(b)){const u=ttDay(),k=ttKind(url);u[k]=Math.max(u[k]||0,TT_LIM[k]);store.set('sluip.tt',u);throw Object.assign(new Error('Gratis maandtegoed van TomTom voor '+TT_NAME[k]+' is op – volgende maand werkt het weer'),{status:429});}}
   if(!r.ok){const body=r.status===400?await r.text().catch(()=>''):'';throw Object.assign(new Error(r.status===403?'API-sleutel geweigerd – controleer hem bij Instellingen':r.status===429?'Daglimiet van TomTom bereikt':'TomTom gaf fout '+r.status+(r.status>=500?' (storing aan hun kant – probeer het zo nog eens)':'')),{status:r.status,body});}return r.json();}
 /* ---- route vertellen: zin -> bestemming, tussenpunten en wat te vermijden ---- */
 let tripAvoid=[],tripType='';        // gelden alleen voor de rit die je net verteld hebt
@@ -1188,8 +1192,8 @@ async function refreshAlerts(force){
   if(jobs.length){await Promise.all(jobs);mapAlerts();}
 }
 window.ttWarn=()=>{const u=ttDay(),f=ttFrac(),lvl=f>=.95?2:f>=.8?1:0;if(lvl<=(u.w||0))return;u.w=lvl;store.set('sluip.tt',u);
-  const m=lvl===2?'Je gratis TomTom-aanvragen voor vandaag zijn bijna op. Sluip zoekt vandaag niet meer vanzelf naar snellere routes; je huidige route blijft werken.':'Je zit op 80 procent van de gratis TomTom-aanvragen van vandaag. Sluip controleert vanaf nu minder vaak.';
-  toast(m,9000);if(navigating)say(m);notify(lvl===2?'TomTom-limiet bijna bereikt':'TomTom: 80% van de gratis daglimiet',m);};
+  const m=lvl===2?'Je gratis TomTom-tegoed voor deze maand is bijna op. Sluip zoekt deze maand niet meer vanzelf naar snellere routes; je huidige route blijft werken.':'Je zit op 80 procent van het gratis TomTom-tegoed van deze maand. Sluip controleert vanaf nu minder vaak.';
+  toast(m,9000);if(navigating)say(m);notify(lvl===2?'TomTom-limiet bijna bereikt':'TomTom: 80% van het gratis maandtegoed',m);};
 function routeDiag(){return active?'Route van '+active.src+(active.guide?', begeleiding '+active.guide:'')+' · '+active.lanes.length+' stukken met rijstroken · '+active.limits.length+' met snelheidslimiet · aanvraagniveau '+secIdx:'';}
 function ensureGuide(){const r=active;tomtomGuide(r).then(ok=>{if(ok&&active===r){iconKey='';laneKey=null;draw();mapAlerts();}});}
 function setActive(r){active=r;ensureGuide();simOff=0;offCount=0;pending=null;iconKey='';laneKey=null;$('banner').style.display='none';draw();mapAlerts();}
