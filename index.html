@@ -257,7 +257,6 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
   <input id="th" type="range" min="1" max="10" step="1" style="width:100%;accent-color:var(--acc)">
   <label class="t">Automatisch wisselen naar snellere route <input type="checkbox" id="auto"></label>
   <label class="t">Gesproken aanwijzingen <input type="checkbox" id="voice"></label>
-  <label class="t">Piep bij te hard rijden <input type="checkbox" id="speedBeep"></label>
   <label class="t">Verkeersdrukte op de kaart <input type="checkbox" id="traffic"></label>
   <label class="t">Kaart draait mee met de rijrichting <input type="checkbox" id="rotate"></label>
   <label class="t">Kaartstijl <select id="mapStyle"><option value="auto">Automatisch (dag/nacht)</option><option value="light">Licht</option><option value="dark">Donker</option></select></label>
@@ -300,7 +299,7 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='18 dec 06:33';let newVer='';
+const VER='19 dec 02:20';let newVer='';
 /* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
 const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
 const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
@@ -310,7 +309,7 @@ const store={
   get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
 };
-let cfg=Object.assign({key:'',threshold:2,auto:false,hereKey:'',googleKey:'',aiKey:'',voice:true,traffic:true,rotate:true,mapStyle:'auto',view3d:true,side:true,incidents:true,cameras:true,avMotor:false,avToll:false,avFerry:false,avUnpaved:true,sim:false,speedBeep:true,avoidAreas:[],ocmKey:''},store.get('sluip.cfg',{}));if(!Array.isArray(cfg.avoidAreas))cfg.avoidAreas=[];
+let cfg=Object.assign({key:'',threshold:2,auto:false,hereKey:'',googleKey:'',aiKey:'',voice:true,traffic:true,rotate:true,mapStyle:'auto',view3d:true,side:true,incidents:true,cameras:true,avMotor:false,avToll:false,avFerry:false,avUnpaved:true,sim:false,avoidAreas:[],ocmKey:''},store.get('sluip.cfg',{}));if(!Array.isArray(cfg.avoidAreas))cfg.avoidAreas=[];
 let learn=store.get('sluip.learn',{});      // cel+richting+tijdvak -> [aantal keer gereden, meters, seconden]
 let trips=store.get('sluip.trips',[]);      // afgeronde ritten: voorspeld vs. werkelijk
 let stats=Object.assign({km:0},store.get('sluip.stats',{}));
@@ -719,8 +718,6 @@ const fmtKm=m=>m<950?Math.round(m/10)*10+' m':(m/1000).toFixed(m<10000?1:0).repl
 const clock=t=>new Date(t).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
 let toastT;function toast(t,ms=3500){if(CAP&&Date.now()<(window.carWaitT||0)&&!/…$/.test(String(t)))nat('SluipLive','note',{text:String(t)}).catch(()=>{});const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>e.style.display='none',ms);}
 let saidTxt='',saidT=0;
-let actx=null;
-function beep(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const t=actx.currentTime;[0,.22].forEach(d=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=1250;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.35,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.16);o.connect(g).connect(actx.destination);o.start(t+d);o.stop(t+d+.18);});}catch(e){}}
 function say(t){if(!cfg.voice)return;if(t===saidTxt&&Date.now()-saidT<8000)return;   // kort: twee rotondes achter elkaar met dezelfde zin moeten allebei klinken
   if(CAP){saidTxt=t;saidT=Date.now();nat('TextToSpeech','speak',{text:t,lang:'nl-NL',rate:1,pitch:1,volume:1,category:'playback'}).catch(()=>{});return;}     // app: spraak van het toestel, werkt ook op de achtergrond
   if(!('speechSynthesis'in window))return;saidTxt=t;saidT=Date.now();try{const u=new SpeechSynthesisUtterance(t);u.lang='nl-NL';speechSynthesis.speak(u);}catch(e){}}
@@ -729,7 +726,7 @@ let aiNote='';
 let favs=store.get('sluip.favs',{}),recents=store.get('sluip.recent',[]),startTimes=null,lastEtaT=0;
 let plan=[],rest=null,restT=0,addingStop=false,destMs=[],legBusy=false;   // plan = tussenstops in volgorde + eindbestemming; dest = het eerstvolgende doel
 let pos=null,dest=null,options=[],sel=0,active=null,navigating=false,follow=true,pending=null,pendingT=0;
-let kmLog=store.get('sluip.kmlog',[]),tripM=0,tripFrom='',overT=0,beepT=0,routeWx='',lezNote='';
+let kmLog=store.get('sluip.kmlog',[]),tripM=0,tripFrom='',routeWx='',lezNote='';
 let pausedS=0,routeSwitched=false,stillT=0,offT=0,lastCheck=0,checking=false,offCount=0,startT=0,startPred=0,simOff=0,wake=null,curLoc=null;
 
 /* ---- kaart (MapLibre: kan draaien en kantelen, straatnamen blijven rechtop) ---- */
@@ -1335,8 +1332,7 @@ function navUpdate(){
   if($('pace'))$('pace').textContent=Math.abs(adj)>=45?'Bijgesteld op je tempo: '+(adj>0?'+':'−')+Math.round(Math.abs(adj)/60)+' min':'';
   if($('sEta')){$('sEta').textContent=clock(Date.now()+rem*1000);$('sMin').textContent=fmtMin(rem);$('sKm').textContent=fmtKm(left);}
   const lim=active.limits.find(q=>curLoc.off>=q.a&&curLoc.off<=q.b);
-  $('spdV').textContent=Math.round(v*3.6);$('spdV').style.color=lim&&v*3.6>lim.v+4?'var(--bad)':'';
-  if(lim&&v*3.6>lim.v+4){if(!overT)overT=nowT;if(cfg.speedBeep&&nowT-overT>2000&&nowT-beepT>30000){beepT=nowT;beep();}}else overT=0;   // 2 s te hard: piep, hoogstens eens per 30 s$('spdL').innerHTML=lim?'<span class="lim">'+lim.v+'</span>':'';
+  $('spdV').textContent=Math.round(v*3.6);$('spdV').style.color=lim&&v*3.6>lim.v+4?'var(--bad)':'';$('spdL').innerHTML=lim?'<span class="lim">'+lim.v+'</span>':'';
   /* straat waar je nu rijdt: de weg van de laatst gepasseerde aanwijzing */
   let cs='';for(const q of active.all){if(q.off>curLoc.off+5)break;if(q.street||q.roads.length)cs=q.street||q.roads[0];}
   $('street').textContent=cs;$('street').style.display=cs?'block':'none';
@@ -1520,7 +1516,7 @@ setInterval(saveLearn,30000);
 document.addEventListener('visibilitychange',async()=>{if(document.hidden)saveLearn();else if(navigating&&'wakeLock'in navigator){try{wake=await navigator.wakeLock.request('screen');}catch(e){}}});
 
 /* ---- instellingen ---- */
-const checks=['speedBeep','auto','voice','traffic','rotate','side','incidents','cameras','avMotor','avToll','avFerry','avUnpaved','sim'];
+const checks=['auto','voice','traffic','rotate','side','incidents','cameras','avMotor','avToll','avFerry','avUnpaved','sim'];
 function openSettings(){
   $('key').value=cfg.key;$('aiKey').value=cfg.aiKey;$('ocmKey').value=cfg.ocmKey;$('hereKey').value=cfg.hereKey;$('googleKey').value=cfg.googleKey;$('mapStyle').value=cfg.mapStyle;
   $('srcDiag').textContent=routeDiag();$('ttUse').textContent=ttText();$('srcStats').innerHTML=Object.keys(srcBias).filter(k=>Math.abs(srcBias[k]-1)>=.02).map(k=>esc(k)+': ritten duren gemiddeld '+Math.round(Math.abs(srcBias[k]-1)*100)+'% '+(srcBias[k]>1?'langer':'korter')+' dan voorspeld – de app corrigeert daarvoor').join('<br>');$('th').value=cfg.threshold;$('thV').textContent=cfg.threshold;checks.forEach(k=>$(k).checked=!!cfg[k]);
