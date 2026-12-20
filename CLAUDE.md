@@ -23,7 +23,8 @@ Sluip is Mert Akay's eigen navigatie-app (Waze-achtig, alleen voor eigen gebruik
 
 - **Webwijziging:** `index.html` aanpassen → scripts controleren (`node -e` met `new Function` per `<script>`) → `tests/sim/sim1000.py` op een paar bestuurders → `VER` bijwerken → push naar `main`. Geen nieuwe TestFlight-build nodig.
 - **Native wijziging:** op tak `carplay` (bijwerken met `main`), pushen → simulatorproef bekijken (artifact `simulator`, `car*.png`) → bij succes `carplay` samenvoegen met `main` → TestFlight-build (buildnummer staat in de log als `MARKETING_VERSION=1.0.x`).
-- Er kan niet lokaal gecompileerd worden op Linux; de simulatorproef in CI is de controle.
+- Er kan niet lokaal voor iOS gecompileerd worden (Windows-pc, geen Mac); de simulatorproef in CI is de controle.
+- **CLAUDE.md bijhouden:** na elke wijziging of nieuwe afspraak dit bestand meteen bijwerken (vooral "Stand", "Vaste afspraken" en de versie) en meecommitten.
 
 ## Vaste afspraken met Mert
 
@@ -37,6 +38,7 @@ Sluip is Mert Akay's eigen navigatie-app (Waze-achtig, alleen voor eigen gebruik
 ## Gegevens (geen geheimen)
 
 - Repo: `mert2345/sluip`, takken `main` (live) en `carplay` (proef).
+- Sinds 20 dec 2026 wordt er gewerkt in Claude Code op Mert's Windows-pc, map `C:\Users\mert\projects\sluip`. `gh` staat daar niet; pushen kan via `git` (inloggen bij GitHub doet Mert zelf).
 - Apple: Team ID 92NKGHZ8MQ, app `nl.mertakay.sluip`, CarPlay-navigatierecht toegekend. Secrets in GitHub: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_KEY_P8`, `ASC_ISSUER_ID`.
 - TomTom-account: MyTomTom (my.tomtom.com) met Mert's Gmail; het oude developer-portal kent het account niet.
 
