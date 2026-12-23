@@ -164,7 +164,7 @@ Live sinds 16 december 2026 (webversie ’16 dec 09:35’).
 - [ ] Spraakbediening en Siri in de auto — niet gebouwd: groot native werk (Siri-intenties), eerst de rest testen
 - [x] CarPlay-dashboard: volgende afslag naast de muziek, met Thuis en Werk als snelknoppen
 
-### Fase 4b — slim en zelfstandig (23 december 2026, getest, nog niet live)
+### Fase 4b — slim en zelfstandig (23 december 2026, getest, live sinds 23 december 23:18)
 
 - [x] Bestemming raden: na 3 dezelfde ritten vanaf dezelfde plek en rond hetzelfde tijdstip stelt Sluip die plek voor, met de reistijd van nu
 - [x] Rit vanzelf hervatten als de iPhone de app tijdens het rijden herstart
