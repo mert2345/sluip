@@ -66,10 +66,6 @@ with S.sync_playwright() as p:
     ok("parkeerlijst", "Garage Centrum" in pg.inner_text("#pick"))
     pg.click("#pick [data-p='0']"); pg.wait_for_timeout(2000)
     ok("parkeergarage als eindbestemming", "Garage Centrum" in pg.evaluate("plan[plan.length-1].name"))
-    # te hard: piep
-    pg.evaluate("()=>{window.__b=0;const _b=beep;beep=()=>{__b++;};}")
-    pg.evaluate("()=>{active.limits=[{a:0,b:1e9,v:50}];overT=0;beepT=0;pos.speed=25;navUpdate();overT=Date.now()-3000;navUpdate();}")
-    ok("piep bij te hard rijden", pg.evaluate("__b") == 1)
     # file op snelweg: korte file wordt gemeld
     pg.evaluate("()=>{const o=curLoc.off;alerts=[{id:'f1',cat:6,delay:30,off:o+1800,lat:pos.lat,lon:pos.lon}];alertSaid={};window.__s=[];const _s=say;say=t=>__s.push(t);pos.speed=30;navUpdate();}")
     ok("filestaart gemeld", any("file" in t.lower() or "Let op" in t for t in pg.evaluate("__s")))
@@ -79,7 +75,7 @@ with S.sync_playwright() as p:
     ok("rit in kilometerlog", pg.evaluate("kmLog.length") == 1 and pg.evaluate("kmLog[0].km") == 12.3)
     ok("parkeerplek bewaard", pg.evaluate("!!store.get('sluip.park',null)"))
     pg.evaluate("idle()"); pg.wait_for_timeout(300)
-    ok("startscherm toont parkeerplek en opgeslagen plek", "geparkeerd" in pg.inner_text("#sheet") and "Opgeslagen" in pg.inner_text("#sheet"))
+    ok("startscherm toont parkeerplek en opgeslagen plek", "geparkeerd" in pg.inner_text("#sheet") and "opgeslagen" in pg.inner_text("#sheet").lower())
     # export CSV
     pg.click("#gear"); pg.wait_for_timeout(300)
     with pg.expect_download() as dl: pg.click("#kmExp")

@@ -47,6 +47,23 @@ TomTom-verbruik: gemiddeld 4,4 routeaanvragen per korte rit zonder afwijken, hoo
 
 **Tweede ronde na alle fases (16 december 2026):** 984 van de 1000 bestuurders liepen door (16 vielen weg door een herstart van de testomgeving). Nog steeds geen JavaScript-fouten en geen kapotte tekst in beeld. Kaart verschuiven met meedraaien mislukte nog bij 2 van de 237 (was 156 van 239). Eén nieuwe fout gevonden en opgelost: een foutmelding als je stopt op het moment dat een tussenstop bereikt wordt. Gemiddeld 4,3 TomTom-routeaanvragen per korte rit. De CarPlay-proef in de simulator toonde routekeuze, rit met rijstroken, melding, instellingen en bericht zonder crash.
 
+**Derde ronde (23 december 2026), op de versie met de zelfstandige functies:** alle 1000 bestuurders zijn doorgelopen, nu op je eigen Windows-pc (8 tegelijk, met de videokaart). De bestuurders deden drie nieuwe dingen: rijden zonder bestemming met een flitser vooruit (320 bestuurders), een vaste rit laten voorstellen (313) en de app midden in de rit herladen (290). 970 hadden geen enkele bevinding. Geen JavaScript-fouten in de app zelf.
+
+| Bevinding | Hoe vaak | Echt of testscript? |
+| --- | --- | --- |
+| Geluidsknop niet aan te tikken op het kleinste scherm (375 breed) met een tussenstop: het onderpaneel werd hoger en viel over de knop | 5 | **Echt**, zat ook al in de versie van 19 dec. Opgelost: de knoppen volgen nu de hoogte van het paneel. Alle 5 opnieuw gereden: goed |
+| Zoeken naar een tussenstop gaf niets | 11 | **Testscript.** Bij deze bestuurders was de zoekdienst expres stukgemaakt |
+| Op de bestemming, maar de navigatie loopt door | 6 | **Testscript.** Bij een trage server zag het script het einde van het eerste deel aan voor de eindbestemming; één keer waren tussenstop en bestemming dezelfde plek en verzon de nagebootste route een omweg |
+| Niet omgereden na afwijken | 4 | **Testscript.** Het afwijkpad liep toevallig over de nagebootste route (gemeten: 6 m van de route) |
+| Rit niet hervat na stoppen | 3 | **Testscript.** Bij een trage server klikte het script te vroeg |
+| Geheugen van het testscript vol | 1 | **Testscript.** Opgelost (kaartvoorraad begrensd) |
+
+Na het herstel zijn de 30 bestuurders met een bevinding opnieuw gereden (29 goed, 1 te vroege klik van het script bij een trage server, daarna aangepast en goed) en 120 nieuwe bestuurders (117 goed). Bij die 3 liep de testbrowser zelf vast; bij 8 herhalingen van dezelfde bestuurder, ook op de oude versie, gebeurde dat niet meer. De oorzaak is niet bewezen; het lijkt de testbrowser onder drukte. De volledige 1000 zijn na het herstel niet nog eens gereden.
+
+Tijdens het bouwen zijn nog twee oudere fouten gevonden en hersteld: de kaart was zonder ‘meedraaien’ tijdens de rit soms niet te verschuiven, en in de kilometerregistratie stond bij ‘van’ de bestemming zelf.
+
+Niet getest in deze ronde: CarPlay en de iPhone-app (alleen de webapp), echte TomTom-antwoorden, en rijden in een echte auto.
+
 ## Fouten uit de codecontrole
 
 Naast de testronde is de hele code (webapp en CarPlay) regel voor regel nagelezen. Vier fouten zijn ernstig; drie daarvan zijn in de code nagekeken, de vierde (H3) is een sterk vermoeden.
@@ -147,9 +164,18 @@ Live sinds 16 december 2026 (webversie ’16 dec 09:35’).
 - [ ] Spraakbediening en Siri in de auto — niet gebouwd: groot native werk (Siri-intenties), eerst de rest testen
 - [x] CarPlay-dashboard: volgende afslag naast de muziek, met Thuis en Werk als snelknoppen
 
+### Fase 4b — slim en zelfstandig (23 december 2026, getest, nog niet live)
+
+- [x] Bestemming raden: na 3 dezelfde ritten vanaf dezelfde plek en rond hetzelfde tijdstip stelt Sluip die plek voor, met de reistijd van nu
+- [x] Rit vanzelf hervatten als de iPhone de app tijdens het rijden herstart
+- [x] Bij 5 minuten winst of meer vanzelf wisselen na 15 seconden (uit te zetten); na ‘Negeren’ 10 minuten geen nieuw voorstel
+- [x] Flitsers en eigen meldingen ook zonder bestemming
+- [x] Pauzevoorstel na 2 uur rijden
+- [x] TomTom-tegoed per dienst bewaakt; verkeerskleuren zuiniger (grotere tegels, bij 80% alleen tijdens de rit)
+
 ### Fase 5 — alleen als het gratis kan
 
 - [ ] Brandstofprijzen langs de route — niet gebouwd: geen gratis bron met actuele Nederlandse prijzen
 - [ ] Offline kaart — niet gebouwd: kaart kan gratis, maar routes offline niet
 
-Open vraag: geldt de gratis TomTom-limiet van 2.500 per dag of per maand voor jouw account? Dat bepaalt hoe streng fase 1 moet zijn.
+Beantwoord op 19 december 2026: het gratis TomTom-tegoed geldt per maand en per dienst (routes 20.000, zoeken 2.500, verkeersmeldingen 2.500, verkeerstegels 200.000).

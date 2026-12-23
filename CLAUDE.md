@@ -14,8 +14,8 @@ Sluip is Mert Akay's eigen navigatie-app (Waze-achtig, alleen voor eigen gebruik
 | iOS/CarPlay | `ios-app/native/*.swift` | `CarPlaySceneDelegate` (kaart, CPMapTemplate, navigatiesessie, rijstroken, snelheidsvakje), `CarState` (gedeelde toestand, alleen op main-thread schrijven), `SluipLivePlugin` (brug JS↔native, `Capacitor.nativePromise('SluipLive', …)`), `DashboardSceneDelegate` (CarPlay-dashboard), `SluipWidgets` (Live Activity) |
 | Bouwstraat | `.github/workflows/ios.yml` | macOS-runner: `npx cap add ios`, `add_widget.rb`, python-patches op Info.plist/AppDelegate/SceneDelegate, archiveren, TestFlight-upload **alleen op `main`**. Op tak `carplay`: simulatorproef met CarPlay-venster, schermafbeeldingen als artifact `simulator`, logregels `SLUIPTEST` |
 | Webtest CI | `.github/workflows/web.yml`, `tests/web/smoke.mjs` | |
-| Simulatietest | `tests/sim/sim1000.py` | Gesimuleerde bestuurders met nagebootste TomTom/Overpass (kost géén TomTom-tegoed). `python3 sim1000.py <start> <aantal> uit.jsonl`. Playwright + Chromium nodig |
-| Functietests | `tests/sim/functies_fase3.py`, `tests/sim/laadpalen.py` | Losse controles van de functies uit fase 3/4 |
+| Simulatietest | `tests/sim/sim1000.py` | Gesimuleerde bestuurders met nagebootste TomTom/Overpass (kost géén TomTom-tegoed). `python sim1000.py <start> <aantal> uit.jsonl`, daarna `python samenvatting.py uit*.jsonl`. Playwright + Chromium nodig: staat in `.venv` (niet in git; opnieuw maken met `py -m venv .venv`, `pip install playwright`, `playwright install chromium`) |
+| Functietests | `tests/sim/functies_fase3.py`, `tests/sim/laadpalen.py`, `tests/sim/functies_slim.py` | Losse controles van de functies uit fase 3/4 en van de zelfstandige functies van 23 dec |
 | Bouwplan | `docs/bouwplan.md` | Testronde (1000 bestuurders) + fases 0–5, afgevinkt tot 16 dec 2026 |
 | Codecontrole | `docs/codecontrole-dec-2026.md` | Bevindingen H1–H4, M1–M10 en ontbrekende functies |
 
@@ -24,6 +24,7 @@ Sluip is Mert Akay's eigen navigatie-app (Waze-achtig, alleen voor eigen gebruik
 - **Webwijziging:** `index.html` aanpassen → scripts controleren (`node -e` met `new Function` per `<script>`) → `tests/sim/sim1000.py` op een paar bestuurders → `VER` bijwerken → push naar `main`. Geen nieuwe TestFlight-build nodig.
 - **Native wijziging:** op tak `carplay` (bijwerken met `main`), pushen → simulatorproef bekijken (artifact `simulator`, `car*.png`) → bij succes `carplay` samenvoegen met `main` → TestFlight-build (buildnummer staat in de log als `MARKETING_VERSION=1.0.x`).
 - Er kan niet lokaal voor iOS gecompileerd worden (Windows-pc, geen Mac); de simulatorproef in CI is de controle.
+- **1000 bestuurders draaien op deze pc:** 8 processen van 125 tegelijk, mét de videokaart: `SLUIP_CHROMIUM="--use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist"` (±35 min, pc blijft bruikbaar). Zonder videokaart of met 16 tegelijk loopt de pc vast (100% processor, geheugen vol). `PYTHONUTF8=1` zetten. Test een kopie van `index.html` (`SLUIP_APP=file:///…`), zodat je intussen kunt doorwerken.
 - **CLAUDE.md bijhouden:** na elke wijziging of nieuwe afspraak dit bestand meteen bijwerken (vooral "Stand", "Vaste afspraken" en de versie) en meecommitten.
 
 ## Vaste afspraken met Mert
@@ -34,6 +35,7 @@ Sluip is Mert Akay's eigen navigatie-app (Waze-achtig, alleen voor eigen gebruik
 - Ontwerpen eerst laten zien voordat er gebouwd wordt (Design-canvas "Cockpit"-stijl).
 - Doorlopend akkoord (12 dec 2026) voor beveiligingsupdates: aparte tak, mag naar `main` als CI groen is; anders PR open laten en melden.
 - Snelheidspiep is bewust verwijderd (19 dec 2026): niet terugzetten.
+- Opdracht van 23 dec 2026: de app zo slim en zelfstandig mogelijk maken; nieuwe functies eerst als keuzelijst aan Mert tonen.
 
 ## Gegevens (geen geheimen)
 
@@ -42,10 +44,20 @@ Sluip is Mert Akay's eigen navigatie-app (Waze-achtig, alleen voor eigen gebruik
 - Apple: Team ID 92NKGHZ8MQ, app `nl.mertakay.sluip`, CarPlay-navigatierecht toegekend. Secrets in GitHub: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_KEY_P8`, `ASC_ISSUER_ID`.
 - TomTom-account: MyTomTom (my.tomtom.com) met Mert's Gmail; het oude developer-portal kent het account niet.
 
-## Stand op 20 dec 2026
+## Stand op 23 dec 2026
 
-- Live webversie `19 dec 14:25`, TestFlight build 1.0.60.
+- Live webversie `19 dec 14:25`, TestFlight build 1.0.63 (19 dec, na beveiligings-PR #7; 1.0.60 was die van 16 dec).
 - Fases 0–3 klaar; fase 4: laadpalen (Open Charge Map, sleutel optioneel) en CarPlay-dashboard klaar.
+- **Gebouwd op 23 dec, alleen webapp, nog NIET live (staat lokaal klaar, wacht op akkoord van Mert om te pushen):**
+  - Bestemming raden: na 3 dezelfde ritten vanaf dezelfde plek (±1 km), zelfde soort dag en ±90 min, stelt het startscherm (en de CarPlay-lijst) die plek voor met de reistijd van nu (`visits`, `addVisit`, `guessDest`, `guessTime`).
+  - Rit vanzelf hervatten als iOS de app tijdens het rijden herlaadt (`sluip.nav`, `resumeNav`; hoogstens 10 min oud, hoogstens 3 keer).
+  - Bij 5 min winst of meer vanzelf wisselen na 15 s, tenzij Mert op Negeren tikt (`cfg.big`, standaard aan, uit te zetten bij Instellingen). Na Negeren 10 min geen nieuw voorstel, tenzij de winst 5 min groeit.
+  - Flitsers en eigen meldingen ook zonder bestemming (`freeDrive`, alleen OpenStreetMap, kost geen TomTom-tegoed).
+  - Pauzevoorstel na 2 uur rijden.
+  - TomTom-tegoed per dienst bewaakt (`ttFrac(k)`): volle kaarttegels leggen het zoeken naar snellere routes niet meer stil. Verkeerskleuren vanaf 80% alleen tijdens de rit, vanaf 95% uit; tegels van 512 px (ongeveer een kwart van het aantal aanvragen; of TomTom ze ook als één telt staat niet in hun documentatie).
+  - Hersteld: geluidsknop viel op een smal scherm met tussenstop achter het onderpaneel (knoppen volgen nu de paneelhoogte, `--nb`); kaart verschuiven zonder meedraaien; 'van' in de kilometerregistratie was de bestemming zelf.
+- Testronde 23 dec: 1000 bestuurders op de nieuwe versie, zie `docs/bouwplan.md`.
+- Beveiliging nagelopen op 23 dec: `npm audit` iOS-pakketten 0 meldingen; geen geheimen in de git-geschiedenis; MapLibre 4.7.1 heeft één bekend lek (GHSA-jrc7-96c5-q579) dat met `cleanAttr` is afgedekt en getest, echte oplossing is MapLibre ≥ 5.24.1. **Open:** `main` is niet beschermd en de repo is openbaar (keuze van Mert, vermoedelijk het punt van Sluip Security van 13 dec); `gem install xcodeproj` en `brew install cliclick` in `ios.yml` hebben geen vaste versie.
 - **Niet gebouwd:** matrixborden/NDW (eigen server nodig), meldingen en aankomsttijd delen (database-account nodig), Siri in de auto, brandstofprijzen, offline routes.
-- **Nog niet in de auto getest:** CarPlay-dashboard, Live Activity met telefoon op slot, tunnel-schatting, kaart verschuiven tijdens de rit, rijstroken onder het afslagpaneel, pijltje (eerder onzichtbaar op CarPlay; nu eigen laag, oorzaak niet bewezen).
-- Volgende stap: Mert maakt een proefrit en stuurt foto's van wat niet klopt.
+- **Nog niet in de auto getest:** alles van 23 dec hierboven, CarPlay-dashboard, Live Activity met telefoon op slot, tunnel-schatting, kaart verschuiven tijdens de rit, rijstroken onder het afslagpaneel, pijltje (eerder onzichtbaar op CarPlay; nu eigen laag, oorzaak niet bewezen).
+- Volgende stap: Mert kiest of de nieuwe webversie live mag en welke functies uit de keuzelijst gebouwd worden.

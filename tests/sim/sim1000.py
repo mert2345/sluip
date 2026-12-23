@@ -30,6 +30,7 @@ def dist(a, b):
 
 def make_route(rng, a, b, wiggle):
     """Zigzagroute van a naar b met hoeken (afslagen), punten om de ~60 m."""
+    if dist(a, b) < 50: wiggle = 0     # zelfde plek (tussenstop = bestemming): geen zigzag van honderden meters verzinnen
     corners = [a]
     n = rng.randint(2, 6)
     for i in range(1, n):
@@ -72,6 +73,21 @@ def make_route(rng, a, b, wiggle):
             "guidance": {"instructions": instr}}
 
 
+CACHE = {}
+
+
+def cached(route):
+    """Kaartbibliotheek, stijl en tegels één keer per proces ophalen: spaart de gratis kaartserver en maakt de test sneller."""
+    u = route.request.url
+    if u not in CACHE:
+        r = route.fetch()
+        if not r.ok: return route.fulfill(response=r)
+        if len(CACHE) > 1500: CACHE.clear()     # anders loopt het geheugen vol na een paar honderd bestuurders
+        CACHE[u] = (r.body(), {k: v for k, v in r.headers.items() if k in ("content-type", "access-control-allow-origin")})
+    body, h = CACHE[u]
+    return route.fulfill(body=body, headers=h)
+
+
 class Driver:
     def __init__(self, seed):
         self.seed = seed
@@ -87,7 +103,7 @@ class Driver:
         self.dest = (d[1] + r.uniform(-.02, .02), d[2] + r.uniform(-.02, .02)) if far else (self.start[0] + r.uniform(-.03, .03), self.start[1] + r.uniform(-.04, .04))
         self.query = r.choice(QUERIES)
         self.fail = r.choice([None] * 12 + ["search500", "route500", "route403", "slow", "noresults", "routeEmpty"])
-        self.actions = [a for a in ["alt", "stop", "report", "deviate", "pause", "fuel", "settings", "recenter", "mute", "theme"] if r.random() < .3]
+        self.actions = [a for a in ["alt", "stop", "report", "deviate", "pause", "fuel", "settings", "recenter", "mute", "theme", "vrij", "vast", "herladen"] if r.random() < .3]
         self.log, self.issues, self.calls = [], [], {"route": 0, "search": 0, "along": 0, "incidents": 0, "other": 0}
 
     def issue(self, kind, detail):
@@ -143,12 +159,12 @@ class Driver:
                 p = self.start
                 return route.fulfill(json={"elements": [{"type": "node", "id": i, "lat": p[0] + .003 * i, "lon": p[1] + .001, "tags": {"highway": "speed_camera", "maxspeed": "50"}} for i in range(r.randint(0, 3))]})
             if u.startswith("file://"): return route.continue_()
-            if "cdnjs.cloudflare.com" in u or "unpkg" in u or "openfreemap" in u or "fonts.g" in u: return route.continue_()
+            if "cdnjs.cloudflare.com" in u or "unpkg" in u or "openfreemap" in u or "fonts.g" in u: return cached(route)
             self.calls["other"] += 1
             if u.endswith(".png") or "tile" in u: return route.fulfill(body=PNG, content_type="image/png")
             return route.fulfill(status=404, body="")
         except Exception as e:
-            self.issue("harness", "handler: " + repr(e))
+            if "disposed" not in repr(e) and "closed" not in repr(e): self.issue("harness", "handler: " + repr(e))     # pagina al gesloten: geen fout
             try: route.abort()
             except Exception: pass
 
@@ -175,14 +191,16 @@ def run(pg_ctx_factory, seed):
     errs = []
     pg.on("pageerror", lambda e: errs.append("pageerror: " + str(e)[:300]))
     pg.on("console", lambda m: m.type == "error" and errs.append("console: " + m.text[:300]))
-    pg.add_init_script("localStorage.setItem('sluip.cfg',%s);window.speechSynthesis&&(window.speechSynthesis.speak=()=>{});" % json.dumps(json.dumps(d.cfg)))
+    pg.add_init_script("localStorage.getItem('sluip.cfg')||localStorage.setItem('sluip.cfg',%s);window.speechSynthesis&&(window.speechSynthesis.speak=()=>{});" % json.dumps(json.dumps(d.cfg)))
     pg.route("**/*", d.handle)
     step = lambda s: d.log.append(s)
 
     def check(label, expect_nav=None, arrow=True):
         st = scan(pg)
         for b in st["bad"]: d.issue("ui-tekst", label + " · " + b)
-        if expect_nav is not None and st["nav"] != expect_nav: d.issue("staat", "%s: navigatie=%s verwacht %s (toast: %s)" % (label, st["nav"], expect_nav, (st["toast"] or "")[:80]))
+        if expect_nav is not None and st["nav"] != expect_nav and not (expect_nav and "Aangekomen" in (st["toast"] or "")): d.issue("staat", "%s: navigatie=%s verwacht %s (toast: %s)" % (label, st["nav"], expect_nav, (st["toast"] or "")[:80]))
+        if arrow and st["nav"] and st["follow"] and st["meIn"] is False:
+            pg.wait_for_timeout(2500); st = scan(pg)     # de kaart schuift na een testsprong nog na; pas echt fout als het pijltje ook dan nog weg is
         if arrow and st["nav"] and st["follow"] and st["meIn"] is False: d.issue("pijltje", label + ": pijltje buiten beeld")
         return st
 
@@ -197,21 +215,39 @@ def run(pg_ctx_factory, seed):
             step("instellingen openen")
             pg.click("#gear", timeout=10000); pg.wait_for_timeout(300); check("instellingen")
             pg.click("#close", timeout=10000); pg.wait_for_timeout(200)
-        step("zoeken: " + d.query[:30])
-        pg.fill("#q", d.query)
-        try: pg.wait_for_selector("#res div", state="visible", timeout=7000)
-        except Exception: pass
-        res = pg.query_selector_all("#res div")
-        if not res:
-            st = check("geen zoekresultaat")
-            if d.fail not in ("search500", "noresults") and len(d.query) > 1:
-                d.issue("zoeken", "geen resultaten getoond voor '%s' (toast: %s)" % (d.query[:30], (st["toast"] or "")[:60]))
-            # val terug op kaartkeuze: bestemming via de zoekfunctie werkt niet, dus stoppen
-            return d, errs, time.time() - t0
-        step("resultaat kiezen")
-        res[0].click()
+        if "vrij" in d.actions:
+            step("rijden zonder bestemming")
+            # eigen melding 300 m recht vooruit: die moet zonder route gemeld worden
+            pg.evaluate("()=>{const q={lat:pos.lat+.0027,lon:pos.lon};addReport('flex',Object.assign({heading:0},q),0);onFix({lat:pos.lat,lon:pos.lon,speed:15,heading:0,acc:5,t:Date.now(),sim:true});}")
+            pg.wait_for_timeout(200)
+            if not pg.is_visible("#alert"): d.issue("vrij rijden", "geen waarschuwing voor flitser 300 m vooruit")
+            check("vrij rijden")
+            pg.evaluate("()=>{myRep=[];store.set('sluip.rep',myRep);onFix({lat:pos.lat,lon:pos.lon,speed:0,heading:null,acc:5,t:Date.now(),sim:true});}")
+            if pg.is_visible("#alert"): d.issue("vrij rijden", "waarschuwing blijft staan bij stilstand")
+        vast = False
+        if "vast" in d.actions and dist(d.start, d.dest) > 600:
+            step("vaste rit")
+            pg.evaluate("p=>{for(let k=1;k<=4;k++)addVisit({lat:pos.lat,lon:pos.lon,t:Date.now()-k*6048e5},{name:'Vaste klant',lat:p[0],lon:p[1]});idle();}", list(d.dest))
+            pg.wait_for_timeout(500); check("vaste rit")
+            vast = pg.is_visible("#guessGo")
+            if not vast: d.issue("vaste rit", "geen voorstel na 4 dezelfde ritten")
+        if vast: pg.click("#guessGo")
+        else: step("zoeken: " + d.query[:30])
+        if not vast:
+            pg.fill("#q", d.query)
+            try: pg.wait_for_selector("#res div", state="visible", timeout=7000)
+            except Exception: pass
+            res = pg.query_selector_all("#res div")
+            if not res:
+                st = check("geen zoekresultaat")
+                if d.fail not in ("search500", "noresults") and len(d.query) > 1:
+                    d.issue("zoeken", "geen resultaten getoond voor '%s' (toast: %s)" % (d.query[:30], (st["toast"] or "")[:60]))
+                # val terug op kaartkeuze: bestemming via de zoekfunctie werkt niet, dus stoppen
+                return d, errs, time.time() - t0
+            step("resultaat kiezen")
+            pg.click("#res div >> nth=0", timeout=10000)
         try:
-            pg.wait_for_selector("#go", state="visible", timeout=6000)
+            pg.wait_for_selector("#go", state="visible", timeout=20000 if d.fail == "slow" else 6000)
         except Exception:
             st = check("geen routes")
             if d.fail not in ("route500", "route403", "routeEmpty"): d.issue("route", "geen routekeuze na kiezen bestemming (toast: %s)" % (st["toast"] or "")[:80])
@@ -224,13 +260,13 @@ def run(pg_ctx_factory, seed):
             try: pg.wait_for_selector("#res div", state="visible", timeout=7000)
             except Exception: pass
             r2 = pg.query_selector_all("#res div")
-            if r2: r2[0].click(); pg.wait_for_timeout(1500)
-            else: d.issue("tussenstop", "zoeken naar tussenstop gaf niets")
+            if r2: pg.click("#res div >> nth=0", timeout=10000); pg.wait_for_timeout(1500)
+            elif d.fail not in ("search500", "noresults"): d.issue("tussenstop", "zoeken naar tussenstop gaf niets")
             check("na tussenstop")
         if "alt" in d.actions:
             opts = pg.query_selector_all(".opt")
             if len(opts) > 1:
-                step("alternatief kiezen"); opts[-1].click(); pg.wait_for_timeout(300)
+                step("alternatief kiezen"); pg.click(".opt >> nth=-1", timeout=10000); pg.wait_for_timeout(300)
         if "fuel" in d.actions and pg.is_visible("#fuel"):
             step("tanken langs de route"); pg.click("#fuel"); pg.wait_for_timeout(1500); check("tanken")
             if pg.is_visible("#pickX"): pg.click("#pickX")
@@ -256,8 +292,8 @@ def run(pg_ctx_factory, seed):
                     pg.evaluate("p=>onFix({lat:p[0],lon:p[1],speed:14,heading:90,acc:5,t:Date.now()})", [base[0] + .0012 * (k + 1), base[1] + .0016 * (k + 1)])
                     pg.wait_for_timeout(450)
                 pg.wait_for_timeout(1500)
-                if d.calls["route"] == calls_before and d.fail != "route403":
-                    d.issue("omrijden", "na ~250 m van de route af geen nieuwe route aangevraagd")
+                if d.calls["route"] == calls_before and d.fail != "route403" and pg.evaluate("()=>curLoc.d>60"):     # het afwijkpad kan toevallig over de nagebootste route lopen
+                    d.issue("omrijden", "na ~250 m van de route af geen nieuwe route aangevraagd · " + pg.evaluate("()=>JSON.stringify({d:Math.round(curLoc.d),offCount,checking,sindsOff:Date.now()-offT,nav:navigating,plan:plan.length,len:Math.round(active.len),off:Math.round(curLoc.off)})"))
                 pg.evaluate("()=>{cfg.sim=true}")
                 check("na afwijken", True)
                 st = scan(pg); L = st["len"] or L
@@ -274,12 +310,25 @@ def run(pg_ctx_factory, seed):
                 pg.click("#stop"); pg.wait_for_timeout(600)
                 st = check("na stoppen", False)
                 if pg.is_visible("#resume"):
-                    pg.click("#resume"); pg.wait_for_timeout(1500)
+                    pg.click("#resume")
+                    try: pg.wait_for_selector("#go", state="visible", timeout=20000)     # trage server: routes komen later
+                    except Exception: pass
                     if pg.is_visible("#go"): pg.click("#go"); pg.wait_for_timeout(1200)
                     st = check("na hervatten", True)
                     if not st["nav"]: return d, errs, time.time() - t0
                 else:
                     d.issue("hervatten", "geen knop om de onderbroken rit te hervatten"); return d, errs, time.time() - t0
+            if "herladen" in d.actions and n == 9:
+                step("app herladen tijdens de rit")
+                pg.evaluate("()=>{cfg.sim=false;store.set('sluip.cfg',cfg);store.set('sluip.nav',{t:Date.now(),from:navFrom,n:0});}")
+                pg.reload(); pg.wait_for_timeout(500)
+                pg.evaluate("()=>{window.__t=[];const _t=toast;toast=function(m,ms){__t.push(String(m));return _t.apply(this,arguments)}}")
+                try: pg.wait_for_function("()=>navigating", timeout=20000)
+                except Exception: pass
+                pg.evaluate("()=>{cfg.sim=true;store.set('sluip.cfg',cfg)}")
+                st = check("na herladen", None if d.fail else True)
+                if not st["nav"]: return d, errs, time.time() - t0
+                L = st["len"] or L; last_off = 0
             if "recenter" in d.actions and n == 4:
                 step("kaart verschuiven en terugcentreren")
                 box = pg.viewport_size
@@ -307,9 +356,12 @@ def run(pg_ctx_factory, seed):
             last_off = st["simOff"] or last_off
             if stuck > 5: d.issue("rijden", "rit komt niet vooruit (simOff blijft %s van %s)" % (st["simOff"], st["len"])); break
             if st["simOff"] and st["len"] and st["simOff"] >= st["len"]:
-                pg.wait_for_timeout(2500)
+                try: pg.wait_for_function("()=>!navigating||simOff<active.len", timeout=20000)
+                except Exception: pass
                 st = check("op bestemming")
-                if st["nav"]: d.issue("aankomst", "op de bestemming maar navigatie loopt nog door (afstand: %s)" % st["dist"])
+                if st["nav"] and st["simOff"] is not None and st["simOff"] < st["len"]:     # tussenstop bereikt: de rit gaat verder met het volgende deel
+                    L = st["len"]; last_off = 0; continue
+                if st["nav"]: d.issue("aankomst", "op de bestemming maar navigatie loopt nog door (afstand: %s) · %s" % (st["dist"], pg.evaluate("()=>JSON.stringify({off:Math.round(curLoc.off),len:Math.round(active.len),d:Math.round(curLoc.d),simOff:Math.round(simOff),plan:plan.length,legBusy,doel:Math.round(dist(pos,dest))})")))
                 else: arrived = True
                 break
         if not arrived: d.issue("aankomst", "bestemming niet bereikt binnen 80 stappen")
@@ -318,6 +370,9 @@ def run(pg_ctx_factory, seed):
             check("na aankomst", False)
     except Exception as e:
         d.issue("vastgelopen", repr(e)[:300])
+        if os.environ.get("SLUIP_SHOT"):     # schermafbeelding van het moment waarop het misging
+            try: pg.screenshot(path=os.path.join(os.environ["SLUIP_SHOT"], "vast%d.png" % seed))
+            except Exception: pass
     finally:
         d.errs = errs
         try: ctx.close()
@@ -328,7 +383,7 @@ def run(pg_ctx_factory, seed):
 def main():
     a, n, out = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
     with sync_playwright() as p, open(out, "a") as f:
-        b = p.chromium.launch(args=["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--disable-gpu-vsync"])
+        b = p.chromium.launch(args=os.environ.get("SLUIP_CHROMIUM", "--use-gl=swiftshader --enable-unsafe-swiftshader --disable-gpu-vsync").split())     # met videokaart: SLUIP_CHROMIUM="--use-angle=d3d11 --enable-gpu"
         fac = lambda d: b.new_context(viewport={"width": d.view[0], "height": d.view[1]}, geolocation={"latitude": d.start[0], "longitude": d.start[1]}, permissions=["geolocation"])
         for s in range(a, a + n):
             d, errs, dt = run(fac, s)
