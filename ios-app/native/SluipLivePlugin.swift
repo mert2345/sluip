@@ -3,6 +3,7 @@ import UIKit
 import Capacitor
 import ActivityKit
 import CoreLocation
+import UserNotifications
 
 // Brug tussen de webapp en de Live Activity (vergrendelscherm, Dynamic Island en CarPlay-dashboard).
 // Capacitor roept de methoden aan op een achtergrondwachtrij; CarState wordt alleen op de main-thread veranderd,
@@ -22,6 +23,7 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "list", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "note", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "results", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "remind", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise)
     ]
 
@@ -130,6 +132,37 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
             car.onList?()
         }
         call.resolve()
+    }
+
+    // Vertrekmeldingen voor vaste ritten: elke week op de dagen en het tijdstip die de webapp doorgeeft.
+    // De oude meldingen worden altijd eerst gewist; een lege lijst zet ze dus uit. Toestemming wordt pas gevraagd als er iets te melden is.
+    @objc func remind(_ call: CAPPluginCall) {
+        let items = call.getArray("items") ?? []
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { old in
+            center.removePendingNotificationRequests(withIdentifiers: old.map { $0.identifier }.filter { $0.hasPrefix("sluip.vertrek.") })
+            if items.isEmpty { call.resolve(["n": 0]); return }
+            center.requestAuthorization(options: [.alert, .sound]) { ok, _ in
+                guard ok else { call.resolve(["n": 0, "reason": "geen toestemming"]); return }
+                var n = 0
+                for (i, item) in items.enumerated() {
+                    guard let d = item as? [String: Any], let h = d["h"] as? Int, let m = d["m"] as? Int else { continue }
+                    let content = UNMutableNotificationContent()
+                    content.title = (d["title"] as? String) ?? "Sluip"
+                    content.body = (d["body"] as? String) ?? ""
+                    content.sound = .default
+                    for wd in (d["wd"] as? [Int]) ?? [] where (1...7).contains(wd) {
+                        var when = DateComponents()
+                        when.weekday = wd; when.hour = h; when.minute = m
+                        center.add(UNNotificationRequest(identifier: "sluip.vertrek.\(i).\(wd)", content: content,
+                                                         trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: true)))
+                        n += 1
+                    }
+                }
+                NSLog("SLUIPTEST vertrekmeldingen %d", n)
+                call.resolve(["n": n])
+            }
+        }
     }
 
     // Kort bericht op het autoscherm (bijvoorbeeld "Tussenstop toegevoegd")

@@ -25,6 +25,17 @@ with S.sync_playwright() as p:
       visits=[];add({name:'A2',lat:52.001,lon:4.3},now);o.push(visits.length);store.set('sluip.visits',[]);return o;}""")
     ok("gok op bestemming", r == [None, "B", "B", None, None, None, 0])
 
+    # vertrekadvies: gewone vertrektijd, duur en dagen van een vaste rit; kaartje op het startscherm
+    r = pg.evaluate("""async()=>{const A={lat:pos.lat,lon:pos.lon},B={name:'Werk',lat:pos.lat+.1,lon:pos.lon+.1},n=new Date();n.setHours(8,10,0,0);const now=n.getTime(),D=6048e5;visits=[];
+      [1,2,3].forEach(k=>visits.push({n:'Werk',lat:B.lat,lon:B.lon,fl:A.lat,fo:A.lon,t:now-k*D,d:1500}));
+      const g=guessDest(A,now),f=fixedTrips(now),o=[g.dep,g.dur,g.wd.length,f.length,f[0].dep,hm(g.dep-20),hm(-5)];
+      const _f=fetchRoutes,_d=Date;fetchRoutes=async()=>[{pred:2100,delay:540}];guessC={};
+      const box=document.createElement('div');box.innerHTML='<div><small>x<span id="guessT"></span></small><b>y</b></div>';document.body.appendChild(box);
+      Date=class extends _d{constructor(...a){if(a.length)super(...a);else super(now-36e5)}};Date.now=()=>now-36e5;     // 07:10, een uur voor de gewone vertrektijd
+      await guessTime(g);Date=_d;fetchRoutes=_f;o.push([...box.firstChild.children].map(e=>e.textContent).join('|'));box.remove();visits=[];guessC={};return o;}""")
+    ok("vertrekadvies", r == [490, 1500, 1, 1, 490, "07:50", "23:55", "Vertrekadvies · 10 min drukker dan normaal|Vertrek om 08:00 naar Werk|nu 35 min, waarvan 9 min file · aankomst 08:35, zoals gewoonlijk"])
+    if r[-1:] != ["Vertrekadvies · 10 min drukker dan normaal|Vertrek om 08:00 naar Werk|nu 35 min, waarvan 9 min file · aankomst 08:35, zoals gewoonlijk"]: print(r)
+
     # tegoed per dienst
     r = pg.evaluate("""()=>{const u=ttDay(),o=[];u.r=u.s=u.i=0;u.t=199000;u.w=0;ttWarn();o.push(checkEvery()<1e6,!!flowOk());u.t=170000;o.push(!!flowOk());navigating=true;o.push(!!flowOk());navigating=false;u.t=0;u.r=19500;o.push(checkEvery()>1e6,!!flowOk());u.r=0;return o;}""")
     ok("volle tegels stoppen de routecontrole niet, volle routes wel", r == [True, False, False, True, True, True])
