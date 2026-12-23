@@ -44,6 +44,14 @@ jobs:
           npx cap add ios
           npx cap sync ios
           ls ios/App
+      - name: App-icoon van Sluip plaatsen
+        run: |
+          # Capacitor levert één icoon van 1024 px mee; dat vervangen we door het onze (zonder doorzichtigheid, anders weigert Apple de upload)
+          SET=ios/App/App/Assets.xcassets/AppIcon.appiconset
+          ls -l "$SET"
+          [ "$(ls "$SET"/*.png | wc -l | tr -d ' ')" = "1" ] || { echo "::error::Verwacht precies één icoonbestand in $SET"; exit 1; }
+          cp native/AppIcon.png "$(ls "$SET"/*.png)"
+          sips -g pixelWidth -g hasAlpha "$(ls "$SET"/*.png)"
       - name: Rechten en achtergrondmodi instellen
         run: |
           PLIST=ios/App/App/Info.plist
