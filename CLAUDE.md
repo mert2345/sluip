@@ -46,9 +46,9 @@ Sluip is Mert Akay's eigen navigatie-app (Waze-achtig, alleen voor eigen gebruik
 
 ## Stand op 23 dec 2026
 
-- Live webversie `23 dec 23:18` (gepusht op 23 dec na akkoord van Mert, op de site gecontroleerd), TestFlight build 1.0.63 (19 dec, na beveiligings-PR #7; 1.0.60 was die van 16 dec).
+- Live webversie `23 dec 23:41` (op de site gecontroleerd), TestFlight build 1.0.66 (24 dec, met de vertrekmelding; 1.0.65 kreeg geen bouwmachine en is afgebroken, 1.0.63 was die van 19 dec).
 - Fases 0–3 klaar; fase 4: laadpalen (Open Charge Map, sleutel optioneel) en CarPlay-dashboard klaar.
-- **Gebouwd op 23 dec, alleen webapp, live sinds 23 dec 23:18:**
+- **Gebouwd op 23 dec, alleen webapp, live sinds 23 dec:**
   - Bestemming raden: na 3 dezelfde ritten vanaf dezelfde plek (±1 km), zelfde soort dag en ±90 min, stelt het startscherm (en de CarPlay-lijst) die plek voor met de reistijd van nu (`visits`, `addVisit`, `guessDest`, `guessTime`).
   - Rit vanzelf hervatten als iOS de app tijdens het rijden herlaadt (`sluip.nav`, `resumeNav`; hoogstens 10 min oud, hoogstens 3 keer).
   - Bij 5 min winst of meer vanzelf wisselen na 15 s, tenzij Mert op Negeren tikt (`cfg.big`, standaard aan, uit te zetten bij Instellingen). Na Negeren 10 min geen nieuw voorstel, tenzij de winst 5 min groeit.
@@ -60,6 +60,7 @@ Sluip is Mert Akay's eigen navigatie-app (Waze-achtig, alleen voor eigen gebruik
   - Webapp: het kaartje van de geraden bestemming toont "Vertrek om … naar …", de reistijd van nu en hoeveel drukker dan normaal. "Normaal" is de mediaan van de eigen ritduur (`d` in `visits`, minstens 3 ritten met duur; ritten van vóór 23 dec hebben geen duur). `guessDest` geeft nu ook `dep`, `dur`, `wd`; `fixedTrips`, `hm`, `guessTime`.
   - iPhone-app: `depRemind()` geeft de vaste ritten door aan `SluipLive.remind`; die zet per weekdag een herhalende lokale melding klaar, 20 min voor de gewone vertrektijd (`cfg.advies`, standaard aan). De melding toont zelf geen file (iOS laat de app niet op de achtergrond rekenen). Oude builds kennen `remind` niet: de fout wordt genegeerd.
   - **Slim tanken is bewust niet gebouwd:** Mert wil het alleen met een koppeling met de My Cupra-app. Voor zover bekend bestaat daar geen officiële koppeling voor; de onofficiële vraagt zijn Cupra-wachtwoord en een eigen server.
+- **Logo:** drie ontwerpen in `docs/logo/` (A Sluiproute, B Om de file, C De pijl), getoond op 24 dec; Mert moet nog kiezen. Daarna als app-icoon en op de site zetten.
 - Testronde 23 dec: 1000 bestuurders op de nieuwe versie, zie `docs/bouwplan.md`.
 - Beveiliging nagelopen op 23 dec: `npm audit` iOS-pakketten 0 meldingen; geen geheimen in de git-geschiedenis; MapLibre 4.7.1 heeft één bekend lek (GHSA-jrc7-96c5-q579) dat met `cleanAttr` is afgedekt en getest, echte oplossing is MapLibre ≥ 5.24.1. **Open:** `main` is niet beschermd en de repo is openbaar (keuze van Mert, vermoedelijk het punt van Sluip Security van 13 dec); `gem install xcodeproj` en `brew install cliclick` in `ios.yml` hebben geen vaste versie.
 - **Niet gebouwd:** matrixborden/NDW (eigen server nodig), meldingen en aankomsttijd delen (database-account nodig), Siri in de auto, brandstofprijzen, offline routes.
