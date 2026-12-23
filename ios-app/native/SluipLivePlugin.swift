@@ -135,7 +135,7 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     // Vertrekmeldingen voor vaste ritten: elke week op de dagen en het tijdstip die de webapp doorgeeft.
-    // De oude meldingen worden altijd eerst gewist; een lege lijst zet ze dus uit. Toestemming wordt pas gevraagd als er iets te melden is.
+    // De oude meldingen worden altijd eerst gewist (alleen die van Sluip zelf, herkenbaar aan 'sluip.vertrek.'); een lege lijst zet ze dus uit. Toestemming wordt pas gevraagd als er iets te melden is.
     @objc func remind(_ call: CAPPluginCall) {
         let items = call.getArray("items") ?? []
         let center = UNUserNotificationCenter.current()
