@@ -29,6 +29,8 @@ jobs:
       HAS_KEY: ${{ github.event_name != 'pull_request' && secrets.ASC_KEY_P8 != '' }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false     # het GitHub-token blijft niet in de map staan; geen enkele stap hoeft te pushen
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
@@ -67,7 +69,7 @@ jobs:
           $PB -c "Print" $PLIST | head -60
       - name: Live Activity toevoegen (vergrendelscherm en CarPlay-dashboard)
         run: |
-          ruby -e "require 'xcodeproj'" 2>/dev/null || gem install xcodeproj --user-install --no-document
+          ruby -e "require 'xcodeproj'" 2>/dev/null || gem install xcodeproj -v 1.28.1 --user-install --no-document     # vaste versie: geen onverwachte nieuwe uitgave in de taak die de Apple-sleutel gebruikt
           ruby native/add_widget.rb
           SB=ios/App/App/Base.lproj/Main.storyboard
           grep -q 'CAPBridgeViewController' $SB || { echo "::error::CAPBridgeViewController niet gevonden in het storyboard"; exit 1; }
@@ -144,6 +146,7 @@ jobs:
           sleep 15
           osascript -e 'tell application "System Events" to tell process "Simulator" to get {name, position, size} of every window' | tee shots/windows.txt || true
           screencapture -x shots/screen1.png || true
+          # Homebrew kent geen vaste versies; deze stap draait alleen op de testtak, waar niets wordt ondertekend of geüpload
           brew install cliclick >/dev/null 2>&1 || true
           codesign -d --entitlements - "$APP" 2>/dev/null | grep -A1 carplay || echo "GEEN carplay-recht in de simulatorbouw"
           # mogelijke plekken van het Sluip-pictogram proberen: vijfde vakje op pagina 1 bestaat niet, dus naar pagina 2 vegen en het eerste vakje aantikken
