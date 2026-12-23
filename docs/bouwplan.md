@@ -172,6 +172,8 @@ Live sinds 16 december 2026 (webversie ’16 dec 09:35’).
 - [x] Flitsers en eigen meldingen ook zonder bestemming
 - [x] Pauzevoorstel na 2 uur rijden
 - [x] TomTom-tegoed per dienst bewaakt; verkeerskleuren zuiniger (grotere tegels, bij 80% alleen tijdens de rit)
+- [x] Vertrekadvies voor vaste ritten: advies op het startscherm en een melding in de iPhone-app 20 minuten voor de gewone vertrektijd
+- [ ] Slim tanken — niet gebouwd: alleen gewenst met een koppeling met de My Cupra-app, en die is er niet officieel
 
 ### Fase 5 — alleen als het gratis kan
 
