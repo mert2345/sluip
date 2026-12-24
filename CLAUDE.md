@@ -46,7 +46,7 @@ Sluip is Mert Akay's eigen navigatie-app (Waze-achtig, alleen voor eigen gebruik
 
 ## Stand op 23 dec 2026
 
-- Live webversie `23 dec 23:41` (op de site gecontroleerd), TestFlight build 1.0.66 (24 dec, met de vertrekmelding; 1.0.65 kreeg geen bouwmachine en is afgebroken, 1.0.63 was die van 19 dec).
+- Live webversie `24 dec 00:43` (met logo), TestFlight build 1.0.66 (24 dec, met de vertrekmelding; 1.0.65 kreeg geen bouwmachine en is afgebroken, 1.0.63 was die van 19 dec).
 - Fases 0–3 klaar; fase 4: laadpalen (Open Charge Map, sleutel optioneel) en CarPlay-dashboard klaar.
 - **Gebouwd op 23 dec, alleen webapp, live sinds 23 dec:**
   - Bestemming raden: na 3 dezelfde ritten vanaf dezelfde plek (±1 km), zelfde soort dag en ±90 min, stelt het startscherm (en de CarPlay-lijst) die plek voor met de reistijd van nu (`visits`, `addVisit`, `guessDest`, `guessTime`).
@@ -62,7 +62,7 @@ Sluip is Mert Akay's eigen navigatie-app (Waze-achtig, alleen voor eigen gebruik
   - **Slim tanken is bewust niet gebouwd:** Mert wil het alleen met een koppeling met de My Cupra-app. Voor zover bekend bestaat daar geen officiële koppeling voor; de onofficiële vraagt zijn Cupra-wachtwoord en een eigen server.
 - **Logo:** Mert koos op 24 dec logo B "Om de file" (ontwerpen in `docs/logo/`). Bron: `logo.svg` (site, ook favicon), `logo-180.png` (beginscherm-icoon site), `ios-app/native/AppIcon.png` (1024 px, zonder doorzichtigheid; `ios.yml` zet hem over het standaardicoon van Capacitor). Opnieuw maken: SVG in een browser renderen (Playwright), zie de git-geschiedenis van 24 dec.
 - Testronde 23 dec: 1000 bestuurders op de nieuwe versie, zie `docs/bouwplan.md`.
-- Beveiliging nagelopen op 23 dec: `npm audit` iOS-pakketten 0 meldingen; geen geheimen in de git-geschiedenis; MapLibre 4.7.1 heeft één bekend lek (GHSA-jrc7-96c5-q579) dat met `cleanAttr` is afgedekt en getest, echte oplossing is MapLibre ≥ 5.24.1. **Open:** `main` is niet beschermd en de repo is openbaar (keuze van Mert, vermoedelijk het punt van Sluip Security van 13 dec); `gem install xcodeproj` en `brew install cliclick` in `ios.yml` hebben geen vaste versie.
+- Beveiliging nagelopen op 23 dec: `npm audit` iOS-pakketten 0 meldingen; geen geheimen in de git-geschiedenis; MapLibre 4.7.1 heeft één bekend lek (GHSA-jrc7-96c5-q579) dat met `cleanAttr` is afgedekt en getest, echte oplossing is MapLibre ≥ 5.24.1. **Open:** `main` is niet beschermd en de repo is openbaar (keuze van Mert, vermoedelijk het punt van Sluip Security van 13 dec); Hersteld op 24 dec (tak `beveiliging/bouwstraat-vaste-versies-20261224`, proefbouw groen): `xcodeproj` vast op 1.28.1 en `persist-credentials: false` bij het ophalen van de code. `brew install cliclick` kan geen vaste versie krijgen; draait alleen op de testtak, waar niets wordt ondertekend.
 - **Niet gebouwd:** matrixborden/NDW (eigen server nodig), meldingen en aankomsttijd delen (database-account nodig), Siri in de auto, brandstofprijzen, offline routes.
 - **Nog niet in de auto getest:** alles van 23 dec hierboven (ook de vertrekmelding: alleen gecompileerd in CI, nooit op een echte iPhone gezien), CarPlay-dashboard, Live Activity met telefoon op slot, tunnel-schatting, kaart verschuiven tijdens de rit, rijstroken onder het afslagpaneel, pijltje (eerder onzichtbaar op CarPlay; nu eigen laag, oorzaak niet bewezen).
 - Volgende stap: Mert maakt een proefrit met de nieuwe versie en kiest welke functies uit de keuzelijst (vaste omweg onthouden, delen, Siri, MapLibre 5) gebouwd worden; ontwerp eerst laten zien.
