@@ -17,7 +17,7 @@ class DashboardSceneDelegate: UIResponder, CPTemplateApplicationDashboardSceneDe
         self.window = window
         let vc = UIViewController()
         vc.view.backgroundColor = UIColor(red: 0.06, green: 0.08, blue: 0.09, alpha: 1)
-        icon.tintColor = UIColor(red: 0.96, green: 0.65, blue: 0.14, alpha: 1)
+        icon.tintColor = UIColor(red: 0.176, green: 0.831, blue: 0.749, alpha: 1)
         icon.contentMode = .scaleAspectFit
         icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 30, weight: .bold)
         distLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 22, weight: .bold)

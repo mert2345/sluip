@@ -33,7 +33,7 @@ Sluip is Mert Akay's eigen navigatie-app (Waze-achtig, alleen voor eigen gebruik
 - Wachtwoorden, codes, `.p8`-sleutel en API-sleutels vult Mert zelf in (API-sleutels in de app bij Instellingen; Apple-sleutel als GitHub-secret). Nooit zelf invullen of in de code zetten.
 - Geen onofficiële Waze/Flitsmeister-data.
 - Ontwerpen eerst laten zien voordat er gebouwd wordt (Design-canvas "Cockpit"-stijl).
-- Doorlopend akkoord (12 dec 2026) voor beveiligingsupdates: aparte tak, mag naar `main` als CI groen is; anders PR open laten en melden.
+- Doorlopend akkoord (12 dec 2026, opnieuw bevestigd op 30 dec 2026) voor beveiligingsupdates: aparte tak, mag naar `main` als CI groen is; anders PR open laten en melden. De geplande cloudtaak "Sluip dagelijkse beveiligingscontrole" (elke dag rond 06:26) doet dit zelf. Raakt een update `ios-app/**`, dan krijgt Mert vanzelf een nieuwe TestFlight-build.
 - Snelheidspiep is bewust verwijderd (19 dec 2026): niet terugzetten.
 - Opdracht van 23 dec 2026: de app zo slim en zelfstandig mogelijk maken; nieuwe functies eerst als keuzelijst aan Mert tonen.
 
@@ -44,9 +44,9 @@ Sluip is Mert Akay's eigen navigatie-app (Waze-achtig, alleen voor eigen gebruik
 - Apple: Team ID 92NKGHZ8MQ, app `nl.mertakay.sluip`, CarPlay-navigatierecht toegekend. Secrets in GitHub: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_KEY_P8`, `ASC_ISSUER_ID`.
 - TomTom-account: MyTomTom (my.tomtom.com) met Mert's Gmail; het oude developer-portal kent het account niet.
 
-## Stand op 23 dec 2026
+## Stand op 30 dec 2026
 
-- Live webversie `24 dec 00:43` (met logo), TestFlight build 1.0.66 (24 dec, met de vertrekmelding; 1.0.65 kreeg geen bouwmachine en is afgebroken, 1.0.63 was die van 19 dec).
+- Live webversie `24 dec 00:43` (met logo), TestFlight build 1.0.75 (30 dec, door de dagelijkse beveiligingscontrole, PR #8: alleen bouwgereedschap `tar` en `minimatch`, app zelf gelijk; 1.0.70 was die van 24 dec met logo B; 1.0.66 had de vertrekmelding; 1.0.65 kreeg geen bouwmachine en is afgebroken, 1.0.63 was die van 19 dec).
 - Fases 0–3 klaar; fase 4: laadpalen (Open Charge Map, sleutel optioneel) en CarPlay-dashboard klaar.
 - **Gebouwd op 23 dec, alleen webapp, live sinds 23 dec:**
   - Bestemming raden: na 3 dezelfde ritten vanaf dezelfde plek (±1 km), zelfde soort dag en ±90 min, stelt het startscherm (en de CarPlay-lijst) die plek voor met de reistijd van nu (`visits`, `addVisit`, `guessDest`, `guessTime`).
@@ -60,6 +60,8 @@ Sluip is Mert Akay's eigen navigatie-app (Waze-achtig, alleen voor eigen gebruik
   - Webapp: het kaartje van de geraden bestemming toont "Vertrek om … naar …", de reistijd van nu en hoeveel drukker dan normaal. "Normaal" is de mediaan van de eigen ritduur (`d` in `visits`, minstens 3 ritten met duur; ritten van vóór 23 dec hebben geen duur). `guessDest` geeft nu ook `dep`, `dur`, `wd`; `fixedTrips`, `hm`, `guessTime`.
   - iPhone-app: `depRemind()` geeft de vaste ritten door aan `SluipLive.remind`; die zet per weekdag een herhalende lokale melding klaar, 20 min voor de gewone vertrektijd (`cfg.advies`, standaard aan). De melding toont zelf geen file (iOS laat de app niet op de achtergrond rekenen). Oude builds kennen `remind` niet: de fout wordt genegeerd.
   - **Slim tanken is bewust niet gebouwd:** Mert wil het alleen met een koppeling met de My Cupra-app. Voor zover bekend bestaat daar geen officiële koppeling voor; de onofficiële vraagt zijn Cupra-wachtwoord en een eigen server.
+- **Open: mail ITMS-90725 van App Store Connect na elke upload** (waarschuwing, upload slaagt): gebouwd met iOS 26.5 SDK, vanaf april 2027 eist Apple iOS 27 SDK (Xcode 27). `macos-latest` heeft alleen Xcode 26. Geprobeerd op 24 dec: `runs-on: xcode-27` (staat op tak `carplay`, commit 6310d2f); twee keer geen bouwmachine gekregen (15 min wachtrij, afgebroken). `main` is niet aangepast. Opnieuw proberen, of wachten tot `macos-latest` Xcode 27 heeft. Let op: een build die 15 min in de wachtrij staat wordt afgebroken zonder iets te bouwen (ook 65 en 69); opnieuw starten helpt.
+- **Kleur (30 dec, keuze van Mert):** hoofdkleur is fel turquoise `#2dd4bf` in plaats van oranje (voorbeelden in `docs/schermen/ontwerp-turquoise.png`). Web: `--acc`, `--ink` (tekst op de hoofdkleur) en de routelijn (`route`, `routeCase`) in `index.html`; native: `sluipAccent` in `CarPlaySceneDelegate`, `accent` in `SluipWidgets`, `DashboardSceneDelegate`; logo-bestanden. **Oranje blijft alleen voor waarschuwingen** (`--warn`: files, afsluitingen, tol).
 - **Logo:** Mert koos op 24 dec logo B "Om de file" (ontwerpen in `docs/logo/`). Bron: `logo.svg` (site, ook favicon), `logo-180.png` (beginscherm-icoon site), `ios-app/native/AppIcon.png` (1024 px, zonder doorzichtigheid; `ios.yml` zet hem over het standaardicoon van Capacitor). Opnieuw maken: SVG in een browser renderen (Playwright), zie de git-geschiedenis van 24 dec.
 - Testronde 23 dec: 1000 bestuurders op de nieuwe versie, zie `docs/bouwplan.md`.
 - Beveiliging nagelopen op 23 dec: `npm audit` iOS-pakketten 0 meldingen; geen geheimen in de git-geschiedenis; MapLibre 4.7.1 heeft één bekend lek (GHSA-jrc7-96c5-q579) dat met `cleanAttr` is afgedekt en getest, echte oplossing is MapLibre ≥ 5.24.1. **Open:** `main` is niet beschermd en de repo is openbaar (keuze van Mert, vermoedelijk het punt van Sluip Security van 13 dec); Hersteld op 24 dec (tak `beveiliging/bouwstraat-vaste-versies-20261224`, proefbouw groen): `xcodeproj` vast op 1.28.1 en `persist-credentials: false` bij het ophalen van de code. `brew install cliclick` kan geen vaste versie krijgen; draait alleen op de testtak, waar niets wordt ondertekend.

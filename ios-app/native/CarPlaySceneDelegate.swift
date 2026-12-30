@@ -4,7 +4,7 @@ import MapKit
 import MapLibre
 import UIKit
 
-private let sluipAmber = UIColor(red: 0.96, green: 0.65, blue: 0.14, alpha: 1)
+private let sluipAccent = UIColor(red: 0.176, green: 0.831, blue: 0.749, alpha: 1)
 
 // Een melding (flitser, politie, werkzaamheden, gevaar) op de kaart
 class SluipMark: MLNPointAnnotation {
@@ -227,7 +227,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 
-    // Rijstroken onder het afslagpaneel van CarPlay (links): de strook die je moet nemen in amber, de rest grijs
+    // Rijstroken onder het afslagpaneel van CarPlay (links): de strook die je moet nemen in turquoise, de rest grijs
     var laneTop: NSLayoutConstraint?
 
     // CarPlay geeft de maat van het afslagpaneel niet door: schat de onderrand uit de tekst (regels van ±17 tekens)
@@ -310,12 +310,12 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
             lane.layoutMargins = UIEdgeInsets(top: 1, left: 1, bottom: 1, right: 1)
             lane.insetsLayoutMarginsFromSafeArea = false
             lane.layer.cornerRadius = 4
-            lane.backgroundColor = follow != nil ? sluipAmber.withAlphaComponent(0.22) : UIColor(white: 1, alpha: 0.06)
+            lane.backgroundColor = follow != nil ? sluipAccent.withAlphaComponent(0.22) : UIColor(white: 1, alpha: 0.06)
             let size: CGFloat = angles.count > 1 ? 8 : 10
             let config = UIImage.SymbolConfiguration(pointSize: size, weight: .bold)
             for angle in angles.prefix(3) {
                 let icon = UIImageView(image: UIImage(systemName: laneSymbol(angle), withConfiguration: config))
-                icon.tintColor = follow == nil ? UIColor(white: 1, alpha: 0.4) : (angle == follow ? sluipAmber : UIColor(white: 1, alpha: 0.28))
+                icon.tintColor = follow == nil ? UIColor(white: 1, alpha: 0.4) : (angle == follow ? sluipAccent : UIColor(white: 1, alpha: 0.28))
                 icon.contentMode = .center
                 icon.translatesAutoresizingMaskIntoConstraints = false
                 icon.widthAnchor.constraint(equalToConstant: size + 3).isActive = true
@@ -330,12 +330,12 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         let src = MLNShapeSource(identifier: "sluip-route", shape: nil, options: nil)
         style.addSource(src)
         let casing = MLNLineStyleLayer(identifier: "sluip-route-rand", source: src)
-        casing.lineColor = NSExpression(forConstantValue: UIColor(red: 0.24, green: 0.15, blue: 0, alpha: 1))
+        casing.lineColor = NSExpression(forConstantValue: UIColor(red: 0.024, green: 0.251, blue: 0.227, alpha: 1))
         casing.lineWidth = NSExpression(forConstantValue: 16)
         casing.lineCap = NSExpression(forConstantValue: "round")
         casing.lineJoin = NSExpression(forConstantValue: "round")
         let line = MLNLineStyleLayer(identifier: "sluip-route", source: src)
-        line.lineColor = NSExpression(forConstantValue: sluipAmber)
+        line.lineColor = NSExpression(forConstantValue: sluipAccent)
         line.lineWidth = NSExpression(forConstantValue: 11)
         line.lineCap = NSExpression(forConstantValue: "round")
         line.lineJoin = NSExpression(forConstantValue: "round")
@@ -360,13 +360,13 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         meView.layer.cornerRadius = 17
         meView.layer.borderWidth = 3
         meView.layer.borderColor = UIColor.white.cgColor
-        meView.backgroundColor = sluipAmber
+        meView.backgroundColor = sluipAccent
         meView.layer.shadowColor = UIColor.black.cgColor
         meView.layer.shadowOpacity = 0.5
         meView.layer.shadowRadius = 4
         meView.layer.shadowOffset = CGSize(width: 0, height: 2)
         let arrow = UIImageView(image: UIImage(systemName: "location.north.fill"))
-        arrow.tintColor = UIColor(red: 0.11, green: 0.07, blue: 0, alpha: 1)
+        arrow.tintColor = UIColor(red: 0.012, green: 0.129, blue: 0.114, alpha: 1)
         arrow.contentMode = .scaleAspectFit
         arrow.frame = meView.bounds.insetBy(dx: 8, dy: 8)
         meView.addSubview(arrow)
@@ -425,9 +425,9 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         v.layer.cornerRadius = 17
         v.layer.borderWidth = 3
         v.layer.borderColor = UIColor.white.cgColor
-        v.backgroundColor = sluipAmber
+        v.backgroundColor = sluipAccent
         let arrow = UIImageView(image: UIImage(systemName: "location.north.fill"))
-        arrow.tintColor = UIColor(red: 0.11, green: 0.07, blue: 0, alpha: 1)
+        arrow.tintColor = UIColor(red: 0.012, green: 0.129, blue: 0.114, alpha: 1)
         arrow.contentMode = .scaleAspectFit
         arrow.frame = v.bounds.insetBy(dx: 8, dy: 8)
         v.addSubview(arrow)
@@ -957,7 +957,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
             if key != lastKey {
                 let m = CPManeuver()
                 m.instructionVariants = [s.text]
-                m.symbolImage = UIImage(systemName: s.symbol)?.withTintColor(sluipAmber, renderingMode: .alwaysOriginal)
+                m.symbolImage = UIImage(systemName: s.symbol)?.withTintColor(sluipAccent, renderingMode: .alwaysOriginal)
                 m.initialTravelEstimates = toTurn
                 if #available(iOS 18.0, *) {
                     if let g = laneGuidance(s.lanes) {
