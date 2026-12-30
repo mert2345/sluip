@@ -46,7 +46,7 @@ Sluip is Mert Akay's eigen navigatie-app (Waze-achtig, alleen voor eigen gebruik
 
 ## Stand op 30 dec 2026
 
-- Live webversie `30 dec 17:35` (turquoise), TestFlight build 1.0.78 (30 dec, turquoise; CarPlay en vergrendelscherm nog niet op een echt toestel bekeken; 1.0.75 van 30 dec was door de dagelijkse beveiligingscontrole, PR #8: alleen bouwgereedschap `tar` en `minimatch`, app zelf gelijk; 1.0.70 was die van 24 dec met logo B; 1.0.66 had de vertrekmelding; 1.0.65 kreeg geen bouwmachine en is afgebroken, 1.0.63 was die van 19 dec).
+- Live webversie `30 dec 20:33` (helemaal turquoise, ook waarschuwingen), TestFlight build 1.0.81 (30 dec, idem; 1.0.78 had nog oranje waarschuwingen; CarPlay en vergrendelscherm nog niet op een echt toestel bekeken; 1.0.75 van 30 dec was door de dagelijkse beveiligingscontrole, PR #8: alleen bouwgereedschap `tar` en `minimatch`, app zelf gelijk; 1.0.70 was die van 24 dec met logo B; 1.0.66 had de vertrekmelding; 1.0.65 kreeg geen bouwmachine en is afgebroken, 1.0.63 was die van 19 dec).
 - Fases 0–3 klaar; fase 4: laadpalen (Open Charge Map, sleutel optioneel) en CarPlay-dashboard klaar.
 - **Gebouwd op 23 dec, alleen webapp, live sinds 23 dec:**
   - Bestemming raden: na 3 dezelfde ritten vanaf dezelfde plek (±1 km), zelfde soort dag en ±90 min, stelt het startscherm (en de CarPlay-lijst) die plek voor met de reistijd van nu (`visits`, `addVisit`, `guessDest`, `guessTime`).
