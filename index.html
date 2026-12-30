@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#101418;--card:#1a2027;--rai:#232a33;--line:#2e3742;--txt:#ffffff;--mut:#a7b0bd;--acc:#2dd4bf;--ink:#03211d;--warn:#ffb020;--bad:#ff5d5d;--num:'Space Grotesk',Inter,-apple-system,sans-serif}
+:root{--bg:#101418;--card:#1a2027;--rai:#232a33;--line:#2e3742;--txt:#ffffff;--mut:#a7b0bd;--acc:#2dd4bf;--ink:#03211d;--warn:#2dd4bf;--bad:#ff5d5d;--num:'Space Grotesk',Inter,-apple-system,sans-serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:16px/1.4 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
 #map{position:fixed;inset:0;background:#0b0f17}
@@ -27,7 +27,7 @@ button.bad{background:var(--bad);color:#fff;font-weight:700}
 input[type=text],input[type=password]{width:100%;font:inherit;color:var(--txt);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 14px;outline:none}
 #topwrap{position:fixed;z-index:1000;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px}
 #top{display:flex;gap:8px}
-#gps{display:none;background:#3a2a05;border:1px solid var(--warn);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.35}
+#gps{display:none;background:#06403a;border:1px solid var(--warn);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.35}
 #navTop{display:none;background:#0b3b2a;border:1px solid #1d6b4c;border-radius:16px;padding:12px 14px;box-shadow:0 6px 22px #000a}
 #navTop .man{display:flex;align-items:center;gap:12px}
 #mIcon{color:#fff;flex:0 0 auto;line-height:0}
@@ -56,9 +56,9 @@ input[type=text],input[type=password]{width:100%;font:inherit;color:var(--txt);b
 #speedo small{font-size:10px;color:var(--mut)}
 #speedo .lim{position:absolute;right:-14px;top:-14px;margin:0;width:36px;height:36px;font-size:13px}
 #street{position:fixed;z-index:999;left:50%;transform:translateX(-50%);bottom:calc(125px + env(safe-area-inset-bottom));display:none;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:6px 14px;font-weight:700;font-size:14px;max-width:46%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 18px #0008}
-#alert{position:fixed;z-index:999;left:50%;transform:translateX(-50%);bottom:calc(168px + env(safe-area-inset-bottom));display:none;background:#3a2a05;border:1px solid var(--warn);border-radius:18px;padding:7px 14px;font-weight:700;font-size:15px;white-space:nowrap;box-shadow:0 4px 18px #0008}
+#alert{position:fixed;z-index:999;left:50%;transform:translateX(-50%);bottom:calc(168px + env(safe-area-inset-bottom));display:none;background:#06403a;border:1px solid var(--warn);border-radius:18px;padding:7px 14px;font-weight:700;font-size:15px;white-space:nowrap;box-shadow:0 4px 18px #0008}
 #alert.red{background:#4a1010;border-color:var(--bad)}
-.haz{width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid #ffb020;display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 2px 8px #0007}
+.haz{width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid #2dd4bf;display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 2px 8px #0007}
 .haz.cam{border-color:#ff5d5d}
 .haz.own{border-width:3px;border-style:double;display:flex!important}
 #map.far .haz{display:none}
@@ -68,7 +68,7 @@ input[type=text],input[type=password]{width:100%;font:inherit;color:var(--txt);b
 select{font:inherit;color:var(--txt);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .altTag{background:#c7a4ff;color:#1d1140;font-weight:800;font-size:13px;padding:4px 9px;border-radius:12px;border:2px solid #1d1140;box-shadow:0 2px 8px #0008;white-space:nowrap;cursor:pointer}
 .pin{width:20px;height:20px;border-radius:50%;background:#ff5d5d;border:3px solid #fff}
-.pin.stp{background:#ffb020;color:#201400;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-width:2px}
+.pin.stp{background:var(--acc);color:var(--ink);font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-width:2px}
 .stop{display:flex;justify-content:space-between;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:5px 5px 5px 12px;margin-bottom:5px;font-size:14px}
 .stop button{padding:4px 11px;border-radius:8px}
 .btns button{padding:12px 6px;font-size:14px}
@@ -140,7 +140,7 @@ button svg,.rec svg,.al svg{flex:0 0 auto}
 .al i{width:28px;height:28px;border-radius:8px;background:var(--rai);display:flex;align-items:center;justify-content:center;flex:0 0 auto}
 #street{bottom:max(calc(160px + env(safe-area-inset-bottom)),calc(var(--nb,0px) + 12px));background:var(--bg);border:0;border-radius:12px;box-shadow:0 4px 14px #0008}
 #banner{background:var(--bg);border:1px solid var(--acc);border-radius:16px;box-shadow:0 4px 14px #0008}
-#gps{background:#2c2105;border-radius:14px}
+#gps{background:#06302b;border-radius:14px}
 .haz{border-color:var(--acc)}
 .me{background:var(--acc);box-shadow:0 0 0 10px #2dd4bf38,0 3px 10px #0008}
 #sheet,#pick,#ai{border-top:0;border-radius:24px 24px 0 0;padding:14px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 28px #000a}
@@ -304,7 +304,7 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='30 dec 17:35';let newVer='';
+const VER='30 dec 20:33';let newVer='';
 /* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
 const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
 const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
@@ -540,7 +540,7 @@ const IC={car:'<path d="M5 16v-4l2-5h10l2 5v4"/><path d="M4 16h16v2H4z"/><circle
   fuel:'<rect x="4" y="4" width="9" height="16" rx="1.5"/><path d="M4 11h9M13 8l4 3v6a1.5 1.5 0 0 0 3 0v-7l-2-2"/>',plug:'<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
   star:'<path d="M12 4l2.5 5.2 5.5.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.500-.8z"/>',megaphone:'<path d="M4 10v4h3l8 4V6l-8 4z"/><path d="M18 9a4 4 0 0 1 0 6"/>'};
 const ico=(n,size=22,col='currentColor')=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="'+col+'" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'+IC[n]+'</svg>';
-const catIco=(c,size=18)=>/cam|sec|flex|mob/.test(c)?ico('cam',size,'#e0353b'):c==='pol'?ico('shield',size,'#2f6bff'):[7,8,9].includes(+c)?ico('cone',size,'#d98200'):ico('warn',size,'#d98200');
+const catIco=(c,size=18)=>/cam|sec|flex|mob/.test(c)?ico('cam',size,'#e0353b'):c==='pol'?ico('shield',size,'#2f6bff'):[7,8,9].includes(+c)?ico('cone',size,'#0d9488'):ico('warn',size,'#0d9488');
 const alHtml=(c,t)=>'<span class="al"><i>'+catIco(c,18)+'</i><span>'+t+'</span></span>';
 function bboxAhead(route,off,km){let s=90,w=180,n=-90,e=-180;const c=route.cum,p=route.pts,end=off+km*1000;
   for(let i=0;i<p.length;i++){if(c[i]<off-200)continue;if(c[i]>end)break;s=Math.min(s,p[i].lat);n=Math.max(n,p[i].lat);w=Math.min(w,p[i].lon);e=Math.max(e,p[i].lon);}
@@ -830,7 +830,7 @@ map.on('style.load',()=>{            // ook na wisselen tussen dag- en nachtkaar
     ['rest','alts','pending','route'].forEach(id=>map.addSource(id,{type:'geojson',data:fc([])}));
     const lay=(id,src,col,w,o)=>map.addLayer({id,type:'line',source:src,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':col,'line-width':w,'line-opacity':o}});
     const zw=k=>['interpolate',['linear'],['zoom'],9,4*k,14,8*k,18,15*k];
-    lay('restCase','rest','#ffffff',zw(1.3),.9);lay('rest','rest','#5b86ff',zw(.9),1);lay('altsCase','alts','#1d1140',zw(1.25),.95);lay('alts','alts','#c7a4ff',zw(.85),1);lay('pending','pending','#ff9d00',zw(1),.95);lay('routeCase','route','#06403a',zw(1.5),1);lay('route','route','#2dd4bf',zw(1),1);
+    lay('restCase','rest','#ffffff',zw(1.3),.9);lay('rest','rest','#5b86ff',zw(.9),1);lay('altsCase','alts','#1d1140',zw(1.25),.95);lay('alts','alts','#c7a4ff',zw(.85),1);lay('pending','pending','#99f6e4',zw(1),.95);lay('routeCase','route','#06403a',zw(1.5),1);lay('route','route','#2dd4bf',zw(1),1);
   }
   mapReady=true;setTiles();draw();
   setTimeout(()=>document.querySelectorAll('.maplibregl-compact-show').forEach(e=>e.classList.remove('maplibregl-compact-show')),4000);   // bronvermelding inklappen tot een i-knopje
@@ -1131,7 +1131,7 @@ function optHtml(r,i){
   return'<div class="opt'+(i===sel?' sel':'')+'" data-i="'+i+'"><div class="ot"><b>'+fmtMin(r.pred)+'</b><small>aankomst '+clock(Date.now()+r.pred*1000)+'</small></div><div class="sm" style="min-width:0"><div class="on">'+(i===0?'Snelste':'Alternatief '+i)+' · '+fmtKm(r.len)+'</div>'+
     '<div class="mut">'+src+' · '+(r.known>.01?Math.round(r.known*100)+'% bekend terrein':'nog niets geleerd')+'</div>'+
     (r.label?'<div style="color:var(--acc)">'+esc(r.label)+'</div>':'')+incLine(r)+(r.src!=='TomTom'?'<div class="mut">Route van '+r.src+' · rijstroken en borden komen er bij de start via TomTom bij</div>':'')+
-    (r.delay>60?'<span class="chip" style="color:#ffb3b3">+'+fmtMin(r.delay)+' file</span>':'')+(tl?'<span class="chip" style="color:#ffd591">'+esc(tl)+'</span>':'<span class="chip" style="color:#7fe0b0">Geen tol</span>')+'</div></div>';}
+    (r.delay>60?'<span class="chip" style="color:#ffb3b3">+'+fmtMin(r.delay)+' file</span>':'')+(tl?'<span class="chip" style="color:#99f6e4">'+esc(tl)+'</span>':'<span class="chip" style="color:#7fe0b0">Geen tol</span>')+'</div></div>';}
 function showOptions(){
   if(optCollapsed)return showMini();
   const fin=plan[plan.length-1],r=options[sel];
