@@ -9,7 +9,7 @@ struct SluipWidgetsBundle: WidgetBundle {
     }
 }
 
-private let amber = Color(red: 0.96, green: 0.65, blue: 0.14)
+private let accent = Color(red: 0.176, green: 0.831, blue: 0.749)
 
 // Vergrendelscherm (medium) en CarPlay-dashboard / Apple Watch (small).
 struct SluipActivityView: View {
@@ -21,14 +21,14 @@ struct SluipActivityView: View {
             HStack(spacing: 10) {
                 Image(systemName: context.state.symbol)
                     .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(amber)
+                    .foregroundStyle(accent)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(context.state.dist).font(.title2.weight(.bold)).minimumScaleFactor(0.7).lineLimit(1)
                     Text(context.state.road).font(.caption).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text(context.state.eta).font(.headline).foregroundStyle(amber).lineLimit(1)
+                    Text(context.state.eta).font(.headline).foregroundStyle(accent).lineLimit(1)
                     Text(context.state.left).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -37,16 +37,16 @@ struct SluipActivityView: View {
             HStack(spacing: 14) {
                 Image(systemName: context.state.symbol)
                     .font(.system(size: 34, weight: .bold))
-                    .foregroundStyle(Color(red: 0.11, green: 0.07, blue: 0))
+                    .foregroundStyle(Color(red: 0.012, green: 0.129, blue: 0.114))
                     .frame(width: 58, height: 58)
-                    .background(amber, in: Circle())
+                    .background(accent, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(context.state.dist).font(.title.weight(.bold)).lineLimit(1)
                     Text(context.state.road).font(.subheadline.weight(.semibold)).lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(context.state.eta).font(.title3.weight(.bold)).foregroundStyle(amber).lineLimit(1)
+                    Text(context.state.eta).font(.title3.weight(.bold)).foregroundStyle(accent).lineLimit(1)
                     Text(context.state.left).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -66,7 +66,7 @@ struct SluipLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     Image(systemName: context.state.symbol)
                         .font(.system(size: 32, weight: .bold))
-                        .foregroundStyle(amber)
+                        .foregroundStyle(accent)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(spacing: 2) {
@@ -76,16 +76,16 @@ struct SluipLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(context.state.eta).font(.headline).foregroundStyle(amber)
+                        Text(context.state.eta).font(.headline).foregroundStyle(accent)
                         Text(context.state.left).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
             } compactLeading: {
-                Image(systemName: context.state.symbol).foregroundStyle(amber)
+                Image(systemName: context.state.symbol).foregroundStyle(accent)
             } compactTrailing: {
                 Text(context.state.dist).font(.caption.weight(.bold)).lineLimit(1)
             } minimal: {
-                Image(systemName: context.state.symbol).foregroundStyle(amber)
+                Image(systemName: context.state.symbol).foregroundStyle(accent)
             }
         }
         .supplementalActivityFamilies([.small])
