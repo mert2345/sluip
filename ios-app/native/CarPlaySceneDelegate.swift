@@ -407,8 +407,8 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
             v.backgroundColor = .white
             let (symbol, color): (String, UIColor) = mark.kind == "cam" ? ("camera.fill", UIColor(red: 0.88, green: 0.21, blue: 0.23, alpha: 1))
                 : mark.kind == "pol" ? ("shield.fill", UIColor(red: 0.18, green: 0.42, blue: 1, alpha: 1))
-                : mark.kind == "werk" ? ("wrench.and.screwdriver.fill", UIColor(red: 0.85, green: 0.51, blue: 0, alpha: 1))
-                : ("exclamationmark.triangle.fill", UIColor(red: 0.85, green: 0.51, blue: 0, alpha: 1))
+                : mark.kind == "werk" ? ("wrench.and.screwdriver.fill", UIColor(red: 0.051, green: 0.58, blue: 0.533, alpha: 1))
+                : ("exclamationmark.triangle.fill", UIColor(red: 0.051, green: 0.58, blue: 0.533, alpha: 1))
             v.layer.borderWidth = 2
             v.layer.borderColor = color.cgColor
             let icon = UIImageView(image: UIImage(systemName: symbol))
