@@ -33,7 +33,7 @@ Sluip is Mert Akay's eigen navigatie-app (Waze-achtig, alleen voor eigen gebruik
 - Wachtwoorden, codes, `.p8`-sleutel en API-sleutels vult Mert zelf in (API-sleutels in de app bij Instellingen; Apple-sleutel als GitHub-secret). Nooit zelf invullen of in de code zetten.
 - Geen onofficiële Waze/Flitsmeister-data.
 - Ontwerpen eerst laten zien voordat er gebouwd wordt (Design-canvas "Cockpit"-stijl).
-- Doorlopend akkoord (12 dec 2026) voor beveiligingsupdates: aparte tak, mag naar `main` als CI groen is; anders PR open laten en melden.
+- Doorlopend akkoord (12 dec 2026, opnieuw bevestigd op 30 dec 2026) voor beveiligingsupdates: aparte tak, mag naar `main` als CI groen is; anders PR open laten en melden. De geplande cloudtaak "Sluip dagelijkse beveiligingscontrole" (elke dag rond 06:26) doet dit zelf. Raakt een update `ios-app/**`, dan krijgt Mert vanzelf een nieuwe TestFlight-build.
 - Snelheidspiep is bewust verwijderd (19 dec 2026): niet terugzetten.
 - Opdracht van 23 dec 2026: de app zo slim en zelfstandig mogelijk maken; nieuwe functies eerst als keuzelijst aan Mert tonen.
 
@@ -44,9 +44,9 @@ Sluip is Mert Akay's eigen navigatie-app (Waze-achtig, alleen voor eigen gebruik
 - Apple: Team ID 92NKGHZ8MQ, app `nl.mertakay.sluip`, CarPlay-navigatierecht toegekend. Secrets in GitHub: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_KEY_P8`, `ASC_ISSUER_ID`.
 - TomTom-account: MyTomTom (my.tomtom.com) met Mert's Gmail; het oude developer-portal kent het account niet.
 
-## Stand op 23 dec 2026
+## Stand op 30 dec 2026
 
-- Live webversie `24 dec 00:43` (met logo), TestFlight build 1.0.70 (24 dec, met logo B; 1.0.66 had de vertrekmelding; 1.0.65 kreeg geen bouwmachine en is afgebroken, 1.0.63 was die van 19 dec).
+- Live webversie `24 dec 00:43` (met logo), TestFlight build 1.0.75 (30 dec, door de dagelijkse beveiligingscontrole, PR #8: alleen bouwgereedschap `tar` en `minimatch`, app zelf gelijk; 1.0.70 was die van 24 dec met logo B; 1.0.66 had de vertrekmelding; 1.0.65 kreeg geen bouwmachine en is afgebroken, 1.0.63 was die van 19 dec).
 - Fases 0–3 klaar; fase 4: laadpalen (Open Charge Map, sleutel optioneel) en CarPlay-dashboard klaar.
 - **Gebouwd op 23 dec, alleen webapp, live sinds 23 dec:**
   - Bestemming raden: na 3 dezelfde ritten vanaf dezelfde plek (±1 km), zelfde soort dag en ±90 min, stelt het startscherm (en de CarPlay-lijst) die plek voor met de reistijd van nu (`visits`, `addVisit`, `guessDest`, `guessTime`).
