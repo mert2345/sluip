@@ -199,12 +199,40 @@ button svg,.rec svg,.al svg{flex:0 0 auto}
 #pick .rec svg{vertical-align:-3px;margin-right:8px}
 #modal h3{letter-spacing:.6px;font-size:13px}
 input[type=text],input[type=password],textarea,select{border-color:var(--line)}
+.weg .me{background:none;border:0;box-shadow:none;width:74px;height:74px}
+.weg .me svg{display:none}
+.weg .me::after{content:'';width:74px;height:74px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 74 74'%3E%3Cellipse cx='37' cy='60' rx='27' ry='8' fill='%23000' opacity='.35'/%3E%3Cpath d='M37 6L64 60L37 49L10 60Z' fill='%23fff' stroke='%23fff' stroke-width='7' stroke-linejoin='round'/%3E%3Cpath d='M37 8L12 58L37 47Z' fill='%2334e3cd'/%3E%3Cpath d='M37 8L62 58L37 47Z' fill='%230f9f8f'/%3E%3C/svg%3E") center/contain}
+/* tijdens de rit: grote knoppen met tekst eronder */
+.navbar{grid-template-columns:76px minmax(0,1fr) auto}
+#sMin,#sKm{white-space:nowrap}
+#speedo{left:12px;padding:8px 0}
+#speedo .lim{position:absolute;left:0;right:auto;top:auto;bottom:calc(100% + 34px);width:58px;height:58px;font-size:22px;box-shadow:0 3px 10px #0006}
+#sheet.nav{padding-left:14px;padding-right:14px}
+.navbar #chk:empty{display:none}
+.navbar .eta .sm:not(#total){font-size:15px;color:#fff;font-weight:600}
+.navbar .eta b{font-size:32px}
+.navbar .eta b::before{content:'Aankomst';display:block;font:600 13px Inter,-apple-system,sans-serif;color:var(--mut)}
+.navbar .nb button{width:58px;height:60px;border-radius:18px;flex-direction:column;gap:2px;font-size:0}
+.navbar .nb button::after,#rep::after,#mute::after,#wegBtn::after{font:700 12px Inter,-apple-system,sans-serif;display:block;text-align:center}
+#more::after{content:'Meer'}#stop::after{content:'Stop'}#rep::after{content:'Melden'}#mute::after{content:'Geluid'}#wegBtn::after{content:'Stroken'}#wegBtn.on::after{content:'Kaart'}
+#stop{background:#c62f3a;color:#fff;border:0}
+#rep,#mute,#wegBtn{width:64px;height:64px;border-radius:20px}
+#mute{bottom:calc(var(--nb,0px) + 14px)}
+#wegBtn{bottom:calc(var(--nb,0px) + 122px)}
+body:has(#sheet.nav) .maplibregl-ctrl-bottom-left{bottom:calc(var(--nb,0px) + 78px)!important}
+@media(max-width:340px){.navbar .nb button{width:48px}}
+@media(max-height:760px){.weg .me,.weg .me::after{width:54px;height:54px}.weg #street{bottom:calc(var(--nb,0px) + 4px);padding:4px 10px}}
+body:has(#sheet.nav) #toast{bottom:37vh}
+#rep{bottom:calc(var(--nb,0px) + 148px)}
+body:has(#sheet.nav) #v3d{bottom:calc(var(--nb,0px) + 87px);right:16px}
+body:has(#sheet.nav) #recenter{bottom:calc(var(--nb,0px) + 221px);right:16px}
 /* wegbeeld met rijstroken */
-#wegBtn{display:none;position:fixed;z-index:1000;left:10px;bottom:max(calc(280px + env(safe-area-inset-bottom)),calc(var(--nb,0px) + 132px));border-radius:50%;width:50px;height:50px;color:var(--acc)}
+#wegBtn{display:none;position:fixed;z-index:1000;left:10px;color:var(--acc)}
 #wegBtn.on{background:var(--acc);color:var(--ink)}
 #wExit,#wLucht,#wNevel{display:none}
 .weg #v3d{display:none}
-.weg #rep{bottom:max(calc(220px + env(safe-area-inset-bottom)),calc(var(--nb,0px) + 72px))}
+.weg #rep{bottom:calc(var(--nb,0px) + 87px)}
+body.weg:has(#sheet.nav) #recenter{bottom:calc(var(--nb,0px) + 160px)}
 .weg #navTop[style*=block]{display:flex!important;flex-direction:column}
 .weg #navTop{margin:2px 0 0;border-radius:26px;padding:12px 16px 14px;background:#101418e6}
 .weg #lanes{order:-1;margin:0 0 10px;justify-content:space-around;gap:0}
@@ -331,7 +359,7 @@ input[type=text],input[type=password],textarea,select{border-color:var(--line)}
 
 <script>
 /* ============ KERN: opslag, rekenwerk, leren, voorspellen (geen schermcode) ============ */
-const VER='31 dec 15:29';let newVer='';
+const VER='31 dec 18:52';let newVer='';
 /* draait de pagina in de echte iPhone-app (Capacitor-omhulsel)? Dan zijn gps op de achtergrond, meldingen en spraak van het toestel zelf beschikbaar */
 const CAP=(typeof window!=='undefined'&&window.Capacitor&&typeof window.Capacitor.nativePromise==='function'&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())?window.Capacitor:null;
 const nat=(plugin,method,opts)=>CAP?CAP.nativePromise(plugin,method,opts||{}):Promise.reject(new Error('geen app'));
@@ -1091,7 +1119,7 @@ const c=cumOf(w.P),L=c[c.length-1],D=Math.min(70,L);const f=i=>{const d=end?L-c[
     const dashes=[];if(w.marked)for(let i=1;i<w.n;i++){const X=(i-w.ref)*w.lw,Q=shift(w.P,X),C=cumOf(Q),T=C[C.length-1],on=w.mw?3:3,st=w.mw?12:6,solid=w.nb&&i===w.nb;for(let d=st/2;d+on<T;d+=st){const e=w.e[Math.min(w.e.length-1,Math.round(d/T*(w.e.length-1)))];if(X-e[0]<1.8||e[1]-X<1.8)continue;dashes.push(cut(Q,C,d,solid&&w.n>2?d+st:d+on));}}
     if(hi<.3){const un=under.has(w);
       if(un){F.bUn.push(L(mid,{w:W0+w.sr+w.sl}));dashes.forEach(q=>F.mUn.push(L(q,{})));return;}
-      F.verge.push(area(w.sl,-1));if(big)F.edge.push(area(.2,.2));F.asph.push(area(0,0));if(!big||w.L<25)F.joint.push(L(mid,{w:W0-.3}));dashes.forEach(q=>F.dash.push(L(q,{})));
+      const eigen=rw.has(w)?1:0,A2=(a,b)=>{const f=area(a,b);f.properties.m=eigen;return f;};F.verge.push(A2(w.sl,-1));if(big)F.edge.push(A2(.2,.2));F.asph.push(A2(0,0));if(!big||w.L<25)F.joint.push(L(mid,{w:W0-.3,m:eigen}));dashes.forEach(q=>F.dash.push(L(q,{m:eigen})));
     }else{const C=cumOf(mid),T=C[C.length-1],n=Math.max(1,Math.ceil(T/6)),l=shift(w.P,cx-W0/2-w.sl-.6),r=shift(w.P,cx+W0/2+w.sr+.6),li=shift(w.P,cx-W0/2-w.sl),ri=shift(w.P,cx+W0/2+w.sr);
       const el=shift(w.P,cx-W0/2),er=shift(w.P,cx+W0/2);
       for(let i=0;i<w.P.length-1;i++){const h=(hAt(w,w.C[i])+hAt(w,w.C[i+1]))/2;F.deck.push(quad(l[i],l[i+1],r[i+1],r[i],{h:h+.05,b:w.bridge?Math.max(0,h-1.1):0}));F.top.push(quad(li[i],li[i+1],ri[i+1],ri[i],{h:h+.2,b:h}));
@@ -1100,7 +1128,7 @@ const c=cumOf(w.P),L=c[c.length-1],D=Math.min(70,L);const f=i=>{const d=end?L-c[
     }
     /* pijlen op het wegdek */
     if(w.turn&&hi<.3&&w.turn.length===w.nf&&w.L>12){const st=w.mw?60:32;for(let d=Math.min(w.L/2,14);d<w.L-5;d+=st){w.turn.forEach((T,i)=>{const T2=T.filter(x=>AR[x]!=null);if(!T2.length)return;const X=laneX(w,i),Q=cut(w.P,w.C,d,Math.min(w.L,d+4)),N=normals(Q)[0],D=vsub(Q[Q.length-1],Q[0]);
-      F.arr.push({type:'Feature',properties:{i:'wg-'+T2.slice().sort().join('+'),r:(Math.atan2(D[0],D[1])*180/Math.PI+360)%360},geometry:{type:'Point',coordinates:WG.ll([Q[0][0]+N[0]*X,Q[0][1]+N[1]*X])}});});}}
+      F.arr.push({type:'Feature',properties:{m:rw.has(w)?1:0,i:'wg-'+T2.slice().sort().join('+'),r:(Math.atan2(D[0],D[1])*180/Math.PI+360)%360},geometry:{type:'Point',coordinates:WG.ll([Q[0][0]+N[0]*X,Q[0][1]+N[1]*X])}});});}}
   });
   /* aanbevolen stroken inkleuren */
   let run=null;const flush=()=>{if(run&&run.P.length>1)F.lane.push(L(run.P,{w:run.w}));run=null;};
@@ -1109,20 +1137,21 @@ const c=cumOf(w.P),L=c[c.length-1],D=Math.min(70,L);const f=i=>{const d=end?L-c[
 }
 /* pijlplaatjes: hoeken per richting */
 const AR={through:0,slight_right:35,right:80,sharp_right:120,slight_left:-35,left:-80,sharp_left:-120,merge_to_left:-30,merge_to_right:30,reverse:-170};
-function arrowImg(id){const c=document.createElement('canvas');c.width=96;c.height=220;const x=c.getContext('2d');x.strokeStyle=x.fillStyle='#fff';x.lineWidth=13;x.lineJoin='round';
+function arrowImg(id){if(id==='wg-chev'){const c=document.createElement('canvas');c.width=300;c.height=96;const x=c.getContext('2d');x.strokeStyle='#04332e';x.lineWidth=18;x.lineCap=x.lineJoin='round';x.scale(3,1);x.beginPath();x.moveTo(25,20);x.lineTo(70,48);x.lineTo(25,76);x.stroke();return x.getImageData(0,0,300,96);}const c=document.createElement('canvas');c.width=96;c.height=220;const x=c.getContext('2d');x.strokeStyle=x.fillStyle='#fff';x.lineWidth=13;x.lineJoin='round';
   id.slice(3).split('+').forEach(k=>{const a=AR[k]*Math.PI/180,sx=48,sy=k==='through'?70:120,ln=k==='through'?0:46,ex=sx+Math.sin(a)*ln,ey=sy-Math.cos(a)*ln;x.beginPath();x.moveTo(48,214);x.lineTo(sx,sy);x.lineTo(ex,ey);x.stroke();
     x.save();x.translate(ex,ey);x.rotate(a);x.beginPath();x.moveTo(0,-58);x.lineTo(24,4);x.lineTo(-24,4);x.fill();x.restore();});
   return x.getImageData(0,0,96,220);}
 map.on('styleimagemissing',e=>{if(/^wg-/.test(e.id)&&!map.hasImage(e.id))map.addImage(e.id,arrowImg(e.id));});
 const mW=(w,min)=>{const k=z=>512*Math.pow(2,z)/(40075016.7*Math.cos((WG.o?WG.o.lat:52)*Math.PI/180));return['interpolate',['exponential',2],['zoom'],13,['*',w,k(13)],22,['*',w,k(22)]];};
-const WC={dark:{as:'#3b4350',vg:'#2f3641',ed:'#dfe5ee',da:'#dfe5ee',dk:'#59626f',tp:'#434c5a'},light:{as:'#646b76',vg:'#7b828c',ed:'#ffffff',da:'#ffffff',dk:'#b9bec6',tp:'#737a86'}};
+/* as/vg: de weg waar je op rijdt, ax/vx: alle andere wegen (rustiger), op: hoe fel hun strepen zijn */
+const WC={dark:{as:'#4a5464',ax:'#262e3a',vg:'#363f4c',vx:'#212833',ed:'#ffffff',da:'#ffffff',dk:'#3a4452',tp:'#2f3845',op:.38,rand:'#04302b'},light:{as:'#4b525d',ax:'#a3aab4',vg:'#6a717c',vx:'#b4bac2',ed:'#ffffff',da:'#ffffff',dk:'#c9ced5',tp:'#a3aab4',op:.75,rand:'#04443d'}};
 /* lagen: [id, gegevens, soort] in tekenvolgorde */
 function wegLayers(c){
-  const ln=(col,w,cap,op)=>({type:'line',layout:{'line-cap':cap||'butt','line-join':'round'},paint:{'line-color':col,'line-width':mW(w),'line-opacity':op??1}}),fl=col=>({type:'fill',paint:{'fill-color':col}}),W=['get','w'],
+  const ei=(a,b)=>['case',['==',['get','m'],1],a,b],ln=(col,w,cap,op)=>({type:'line',layout:{'line-cap':cap||'butt','line-join':'round'},paint:{'line-color':col,'line-width':mW(w),'line-opacity':op??1}}),fl=(col,op)=>({type:'fill',paint:{'fill-color':col,'fill-opacity':op??1}}),W=['get','w'],
     ex=col=>({type:'fill-extrusion',paint:{'fill-extrusion-color':col,'fill-extrusion-height':['get','h'],'fill-extrusion-base':['get','b'],'fill-extrusion-opacity':.93,'fill-extrusion-vertical-gradient':false}});
-  return[['wUn','bUn',ln(c.as,W,'round')],['wUnM','mUn',ln(c.da,.16)],['wVerge','verge',fl(c.vg)],['wEdge','edge',fl(c.ed)],['wJ','joint',ln(c.as,W,'round')],['wAs','asph',fl(c.as)],['wLane','lane',ln('#2dd4bf',W,'butt',.42)],['wDash','dash',ln(c.da,.17)],
-    ['wArr','arr',{type:'symbol',layout:{'icon-image':['get','i'],'icon-rotate':['get','r'],'icon-rotation-alignment':'map','icon-pitch-alignment':'map','icon-allow-overlap':true,'icon-ignore-placement':true,'icon-size':mW(6.5/220)},paint:{'icon-opacity':.92}}],
-    ['wRC','route',ln('#06403a',2.3,'round',.9)],['wR','route',ln('#2dd4bf',1.8,'round')],['wDeck','deck',ex(c.dk)],['wTop','top',ex(c.tp)],['wMark','mark',ex(c.da)]];}
+  return[['wUn','bUn',ln(c.ax,W,'round')],['wUnM','mUn',ln(c.da,.16,'butt',c.op)],['wVerge','verge',fl(ei(c.vg,c.vx))],['wEdge','edge',fl(c.ed,ei(1,c.op))],['wJ','joint',ln(ei(c.as,c.ax),W,'round')],['wAs','asph',fl(ei(c.as,c.ax))],['wLane','lane',ln('#2dd4bf',W,'butt',.5)],['wDash','dash',ln(c.da,.2,'butt',ei(1,c.op))],
+    ['wArr','arr',{type:'symbol',layout:{'icon-image':['get','i'],'icon-rotate':['get','r'],'icon-rotation-alignment':'map','icon-pitch-alignment':'map','icon-allow-overlap':true,'icon-ignore-placement':true,'icon-size':mW(6.5/220)},paint:{'icon-opacity':ei(1,c.op)}}],
+    ['wRG','route',ln('#2dd4bf',5.2,'round',curStyle==='dark'?.22:.18)],['wRC','route',ln(c.rand,3.1,'round',1)],['wR','route',ln('#19d3bd',2.7,'round')],['wRP','route',{type:'symbol',layout:{'symbol-placement':'line','symbol-spacing':70,'icon-image':'wg-chev','icon-rotation-alignment':'map','icon-pitch-alignment':'map','icon-allow-overlap':true,'icon-ignore-placement':true,'icon-size':mW(2.1/96)},paint:{'icon-opacity':.9}}],['wDeck','deck',ex(c.dk)],['wTop','top',ex(c.tp)],['wMark','mark',ex(c.da)]];}
 const wegFc=()=>fc(Object.entries(Weg.F).flatMap(([k,l])=>l.map(f=>{f.properties.k=k;return f;})));
 function wegData(){const lbl=(map.getStyle().layers.find(l=>l.type==='symbol'&&!/^w[A-Z]/.test(l.id))||{}).id;
   /* alles in één bron met grote tegels: veertien losse bronnen maakten het beeld drie keer zo zwaar */
@@ -1132,14 +1161,16 @@ function wegData(){const lbl=(map.getStyle().layers.find(l=>l.type==='symbol'&&!
 function wegShow(on){
   if(on===Weg.shown||!mapReady)return;
   const own=map.getStyle().layers.filter(l=>/^w[A-Z]/.test(l.id));own.forEach(l=>map.setLayoutProperty(l.id,'visibility',on?'visible':'none'));
-  if(on){const set=(l,k,v)=>{Weg.back.push([l.id,k,(l.layout||{})[k]]);map.setLayoutProperty(l.id,k,v);};
+  if(on){const set=(l,k,v)=>{Weg.back.push([l.id,k,(l.layout||{})[k]]);map.setLayoutProperty(l.id,k,v);},pt=(l,k,v)=>{Weg.back.push([l.id,k,(l.paint||{})[k],1]);map.setPaintProperty(l.id,k,v);},nt=curStyle==='dark';
     map.getStyle().layers.forEach(l=>{const sl=l['source-layer'],sym=l.type==='symbol';
       if(sl==='transportation'||/^(route|routeCase|flow)$/.test(l.id)||sym&&(/^water/.test(sl||'')||/shield|motorway|major/.test(l.id)))set(l,'visibility','none');
-      else if(sym&&sl==='transportation_name')set(l,'text-pitch-alignment','viewport');});
-    if(map.getLayer('pending'))map.moveLayer('pending','wRC');
-  }else{Weg.back.forEach(([id,k,v])=>{if(map.getLayer(id))map.setLayoutProperty(id,k,v);});Weg.back=[];if(map.getLayer('pending')&&map.getLayer('routeCase'))map.moveLayer('pending','routeCase');wegMarks(false);
+      else if(sym&&sl==='transportation_name'){set(l,'text-pitch-alignment','viewport');set(l,'text-rotation-alignment','viewport');set(l,'text-size',12);set(l,'text-transform','none');set(l,'text-padding',26);set(l,'symbol-spacing',700);pt(l,'text-color',nt?'#b6c3d4':'#4a5360');pt(l,'text-halo-color',nt?'#0d1420':'#ffffff');pt(l,'text-halo-width',1.6);}
+      else if(sl==='water'&&l.type==='fill')pt(l,'fill-color',nt?'#17304a':'#a9d3f0');else if(sl==='waterway'&&l.type==='line')pt(l,'line-color',nt?'#17304a':'#a9d3f0');
+      else if(l.type==='fill-extrusion'&&sl==='building'){pt(l,'fill-extrusion-height',['*',.3,['coalesce',['get','render_height'],6]]);pt(l,'fill-extrusion-color',nt?'#222c3b':'#e6e2da');pt(l,'fill-extrusion-opacity',nt?.8:.75);}});
+    if(map.getLayer('pending'))map.moveLayer('pending','wRG');
+  }else{Weg.back.forEach(([id,k,v,p])=>{if(map.getLayer(id))p?map.setPaintProperty(id,k,v):map.setLayoutProperty(id,k,v);});Weg.back=[];if(map.getLayer('pending')&&map.getLayer('routeCase'))map.moveLayer('pending','routeCase');wegMarks(false);
     if(Weg.bord){Weg.bord.remove();Weg.bord=null;}Weg.bid='';}
-  Weg.shown=on;document.body.classList.toggle('weg',on);document.body.classList.toggle('nacht',curStyle==='dark');map.setMaxPitch(on?75:65);wegKnop();
+  if(me)me.setPitchAlignment(on?'viewport':'map');Weg.shown=on;document.body.classList.toggle('weg',on);document.body.classList.toggle('nacht',curStyle==='dark');map.setMaxPitch(on?75:65);wegKnop();
 }
 function wegKnop(){$('wegBtn').classList.toggle('on',!!cfg.weg);$('wegBtn').style.opacity=cfg.weg&&!Weg.shown?.6:1;}
 /* horizon: volgt uit de kanteling en waar de auto in beeld staat (beeldhoek van maplibre: 36,87 graden) */
@@ -1870,7 +1901,7 @@ setInterval(()=>{
         onFix({lat:p.lat,lon:p.lon,speed:realFix.speed,heading:p.brg,acc:30,t:Date.now(),dr:true});}}
     if(cfg.sim&&active){simOff=Math.min(active.len,simOff+28);const p=pointAt(active,simOff);onFix({lat:p.lat,lon:p.lon,speed:28,heading:p.brg,acc:5,t:Date.now(),sim:true});}
     const left=Math.ceil(checkEvery()-(Date.now()-lastCheck)/1000);
-    if($('chk'))$('chk').textContent=checking?'Routes doorrekenen…':left>1e6?'Zuinig: TomTom-limiet bijna bereikt':'Volgende controle over '+(left>90?Math.round(left/60)+' min':Math.max(0,left)+' s')+(rushNow()&&ttFrac('r')<.8?' · spits':'');
+    if($('chk'))$('chk').textContent=left>1e6?'Zuinig: TomTom-limiet bijna bereikt':'';
     if(left<=0&&!checking){recheck(false);applyStyle();}else hotCheck();
     refreshAlerts(false);
     if(plan.length>1&&Date.now()-restT>900000&&!legBusy){restT=Date.now();fetchRest().then(draw);}   // rest van de rit elk kwartier verversen
