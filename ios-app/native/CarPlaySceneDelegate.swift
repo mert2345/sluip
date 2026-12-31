@@ -563,6 +563,13 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         letGo()
         // Rekenen vanaf waar het midden van de kaart echt staat, ook als er nog een marge geldt
         let c = map.convert(map.centerCoordinate, toPointTo: map)
+        #if targetEnvironment(simulator)
+        let mid = CGPoint(x: map.bounds.midX, y: map.bounds.midY), spot = map.convert(mid, toCoordinateFrom: map)
+        defer {
+            let now = map.convert(spot, toPointTo: map)
+            NSLog("SLUIPTEST kaart schoof %.1f %.1f, gevraagd %.1f %.1f", now.x - mid.x, now.y - mid.y, offset.x, offset.y)
+        }
+        #endif
         map.setCenter(map.convert(CGPoint(x: c.x - offset.x, y: c.y - offset.y), toCoordinateFrom: map), animated: false)
     }
 
@@ -845,7 +852,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
 
     // Kaart verslepen: met de vinger, of met de pijlen in de versleepstand
     func mapTemplateDidBeginPanGesture(_ mapTemplate: CPMapTemplate) {
-        NSLog("SLUIPTEST schuiven begint")
+        NSLog("SLUIPTEST schuiven begint, wegbeeld %@", mapVC?.wegVisible == true ? "aan" : "uit")
     }
 
     func mapTemplate(_ mapTemplate: CPMapTemplate, didUpdatePanGestureWithTranslation translation: CGPoint, velocity: CGPoint) {
