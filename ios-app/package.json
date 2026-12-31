@@ -16,7 +16,7 @@
   },
   "overrides": {
     "tar": "8.2.2",
-    "minimatch": "11.0.25",
+    "minimatch": "11.0.28",
     "@isaacs/nonrecursive-glob-match": "1.1.13"
   }
 }
