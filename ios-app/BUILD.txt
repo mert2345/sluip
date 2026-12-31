@@ -1,3 +1,2 @@
 Eerste upload naar TestFlight: 2026-12-07
 24 dec 2026: build opnieuw gestart (69 kreeg geen bouwmachine)
-30 Dec 2026 20:52: proefbouw opnieuw gestart (geen bouwmachine)

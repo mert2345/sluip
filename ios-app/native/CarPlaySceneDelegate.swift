@@ -14,7 +14,7 @@ class SluipMark: MLNPointAnnotation {
 // De kaart in het CarPlay-venster: dezelfde kaartstijl als in de app, met route, eigen positie en een camera die meerijdt.
 class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationManagerDelegate {
     var map: MLNMapView!
-    var follow = true
+    var follow = true { didSet { if !follow { showWeg(false) } } }     // rondkijken: gewone kaart
     var altitude: Double = 300
     let lanePanel = UIStackView()
     var shownLaneCode = "-"
@@ -37,6 +37,14 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
     // Snelheid en maximumbord klein in de hoek rechtsonder, naast de kaartknoppen: niet aantikbaar
     let speedPanel = UIView()
     let speedLabel = UILabel()
+    // Wegbeeld met rijstroken
+    var shownWeg = -1
+    var wegVisible = false
+    var wegBack: [() -> Void] = []          // zet de verborgen kaartlagen terug
+    var wegIndex = 0
+    var wegHeading: Double = 0
+    var wegSnapT: CFTimeInterval = 0        // laatste keer dat de auto op de lijn lag
+    var wegZoom: Double = 0
     let limitSign = UIView()
     let limitLabel = UILabel()
 
@@ -101,7 +109,12 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
     @objc func tick(_ link: CADisplayLink) {
         guard map != nil, styleReady else { return }
         let s = CarState.shared
-        guard s.navigating, follow, let target = predicted() else { shownCoord = nil; return }
+        guard s.navigating, follow, var target = predicted() else { shownCoord = nil; return }
+        if s.wegOn, let w = snap(target, s) {
+            wegSnapT = CACurrentMediaTime()
+            wegHeading = w.1
+            if wegVisible { target = w.0 }
+        }
         let now = CACurrentMediaTime()
         let dt = lastTick == 0 ? 1.0 / 30 : min(now - lastTick, 0.1)
         lastTick = now
@@ -114,7 +127,9 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         } else {
             shownCoord = target
         }
-        var diff = s.heading - shownHeading
+        let kmh = Double(s.speedKmh)
+        wegZoom += ((kmh > 80 ? 17.3 : kmh > 45 ? 17.6 : 18) - wegZoom) * (wegZoom == 0 ? 1 : 1 - exp(-dt / 0.8))
+        var diff = (wegVisible ? wegHeading : s.heading) - shownHeading
         diff = (diff + 540).truncatingRemainder(dividingBy: 360) - 180
         shownHeading = (shownHeading + diff * (1 - exp(-dt / 0.4)) + 360).truncatingRemainder(dividingBy: 360)
         guard let c = shownCoord else { return }
@@ -124,6 +139,11 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
     }
 
     func driveCamera(_ p: CLLocationCoordinate2D, _ s: CarState) -> MLNMapCamera {
+        if wegVisible {
+            // De plus- en minknop tellen mee (altitude); 60 graden is het maximum van de kaartbibliotheek
+            let z = min(max(wegZoom - log2(altitude / 300), 14), 20)
+            return MLNMapCamera(lookingAtCenter: p, altitude: MLNAltitudeForZoomLevel(z, 60, p.latitude, map.bounds.size), pitch: 60, heading: shownHeading)
+        }
         // Tijdens de rit dichtbij, zodat je de straten om je heen ziet; bij hogere snelheid verder uitzoomen om vooruit te kijken
         let tens = (Double(s.speedKmh) / 10).rounded() * 10
         let far = 1 + min(max(tens - 30, 0), 100) / 100 * 1.6
@@ -326,6 +346,16 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         }
     }
 
+    // Geen bereik toen de kaartstijl geladen werd: opnieuw proberen, anders blijft de kaart leeg
+    func mapViewDidFailLoadingMap(_ mapView: MLNMapView, withError error: Error) {
+        NSLog("SLUIPTEST kaart laden mislukt: %@", error.localizedDescription)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self = self, !self.styleReady else { return }
+            self.map.styleURL = CarMapViewController.styleURL(dark: self.dark)
+            self.map.reloadStyle(nil)
+        }
+    }
+
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
         let src = MLNShapeSource(identifier: "sluip-route", shape: nil, options: nil)
         style.addSource(src)
@@ -348,6 +378,9 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
             style.addLayer(line)
         }
         styleReady = true
+        shownWeg = -1
+        wegVisible = false
+        wegBack = []
         shownRoute = -1
         shownFlow = ""
         update(state: CarState.shared)
@@ -469,6 +502,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         // Verkeer op de wegen: alleen waar het langzamer gaat (oranje/rood). Groen op elke straat maakte het autoscherm onrustig.
         if styleReady, shownFlow != s.flowKey, let style = map.style {
             shownFlow = s.flowKey
+            showWeg(false)     // hieronder komt het wegbeeld terug, dan met de nieuwe verkeerslaag verborgen
             if let old = style.layer(withIdentifier: "sluip-verkeer") { style.removeLayer(old) }
             if let old = style.source(withIdentifier: "sluip-verkeer") { style.removeSource(old) }
             if !s.flowKey.isEmpty, let key = s.flowKey.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
@@ -480,6 +514,7 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
                 if let route = style.layer(withIdentifier: "sluip-route-rand") { style.insertLayer(layer, below: route) } else { style.addLayer(layer) }
             }
         }
+        updateWeg(s)
         if shownMarks != s.marksVersion {
             shownMarks = s.marksVersion
             if !markItems.isEmpty { map.removeAnnotations(markItems) }
@@ -513,11 +548,195 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         }
     }
 
+    // Volgen loslaten. Tijdens de rit staat de auto onder het midden; eerst rechtzetten, anders springt de kaart bij het schuiven weg.
+    func letGo() {
+        guard map != nil, follow else { return }
+        follow = false
+        let mid = map.convert(CGPoint(x: map.bounds.midX, y: map.bounds.midY), toCoordinateFrom: map)
+        let cam = map.camera
+        cam.centerCoordinate = mid
+        map.setCamera(cam, withDuration: 0, animationTimingFunction: nil, edgePadding: .zero, completionHandler: nil)
+    }
+
     func pan(by offset: CGPoint) {
         guard map != nil else { return }
-        follow = false
-        let c = CGPoint(x: map.bounds.midX - offset.x, y: map.bounds.midY - offset.y)
-        map.setCenter(map.convert(c, toCoordinateFrom: map), animated: false)
+        letGo()
+        // Rekenen vanaf waar het midden van de kaart echt staat, ook als er nog een marge geldt
+        let c = map.convert(map.centerCoordinate, toPointTo: map)
+        map.setCenter(map.convert(CGPoint(x: c.x - offset.x, y: c.y - offset.y), toCoordinateFrom: map), animated: false)
+    }
+
+    // ---- wegbeeld met rijstroken: de webapp rekent de weg uit, hier wordt hij getekend ----
+
+    // Plek op de lijn over de rijstrook en de richting van de weg daar; nil als de auto er te ver vanaf is
+    func snap(_ c: CLLocationCoordinate2D, _ s: CarState) -> (CLLocationCoordinate2D, Double)? {
+        let p = s.wegPath
+        guard p.count > 2 else { return nil }
+        let ky = 111_320.0, kx = ky * cos(c.latitude * .pi / 180)
+        func xy(_ q: CLLocationCoordinate2D) -> (Double, Double) { ((q.longitude - c.longitude) * kx, (q.latitude - c.latitude) * ky) }
+        func best(_ r: Range<Int>, _ heading: Double?) -> (Double, Int, Double, Double)? {
+            var b: (Double, Int, Double, Double)?
+            for i in r {
+                let a = xy(p[i]), e = xy(p[i + 1])
+                let dx = e.0 - a.0, dy = e.1 - a.1, l = max(dx * dx + dy * dy, 0.01)
+                if let h = heading {
+                    let turn = (atan2(dx, dy) * 180 / .pi - h + 900).truncatingRemainder(dividingBy: 360) - 180
+                    if abs(turn) > 60 { continue }
+                }
+                let t = min(max(-(a.0 * dx + a.1 * dy) / l, 0), 1)
+                let x = a.0 + dx * t, y = a.1 + dy * t, d = (x * x + y * y).squareRoot()
+                if b == nil || d < b!.0 { b = (d, i, x, y) }
+            }
+            return b
+        }
+        // Eerst vlak bij de vorige plek zoeken, anders overal in dezelfde rijrichting
+        let n = p.count - 1, lo = min(max(wegIndex - 6, 0), n - 1)
+        var b = best(lo..<min(n, lo + 30), nil)
+        if b == nil || b!.0 > 12 { b = best(0..<n, s.heading) ?? b }
+        guard let f = b, f.0 <= 35 else { return nil }
+        wegIndex = f.1
+        let q = xy(p[min(n, f.1 + 2)])
+        let here = CLLocationCoordinate2D(latitude: c.latitude + f.3 / ky, longitude: c.longitude + f.2 / kx)
+        return (here, (atan2(q.0 - f.2, q.1 - f.3) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360))
+    }
+
+    func updateWeg(_ s: CarState) {
+        guard styleReady, let style = map.style else { return }
+        if shownWeg != s.wegVersion, let shape = s.wegShape {
+            shownWeg = s.wegVersion
+            wegIndex = 0
+            drawWeg(shape, style, s.wegPath.first?.latitude ?? 52)
+        }
+        // Alleen tonen als de auto de laatste 3 seconden op de lijn lag; anders is de gewone kaart eerlijker
+        showWeg(s.wegOn && s.navigating && follow && s.wegShape != nil && CACurrentMediaTime() - wegSnapT < 3)
+    }
+
+    func drawWeg(_ shape: MLNShape, _ style: MLNStyle, _ lat: Double) {
+        for f in (shape as? MLNShapeCollectionFeature)?.shapes ?? [] {
+            if let name = (f as? MLNFeature)?.attribute(forKey: "i") as? String, style.image(forName: name) == nil { style.setImage(CarMapViewController.arrow(name), forName: name) }
+        }
+        // Breedte in echte meters op elk zoomniveau
+        func meters(_ w: Any) -> NSExpression {
+            func k(_ z: Double) -> Double { 512 * pow(2, z) / (40_075_016.7 * cos(lat * .pi / 180)) }
+            return NSExpression(mglJSONObject: ["interpolate", ["exponential", 2], ["zoom"], 13, ["*", w, k(13)], 22, ["*", w, k(22)]] as [Any])
+        }
+        if let src = style.source(withIdentifier: "sluip-weg") as? MLNShapeSource { src.shape = shape; return }
+        let src = MLNShapeSource(identifier: "sluip-weg", shape: shape, options: [.maximumZoomLevel: 15, .buffer: 64, .simplificationTolerance: 0.05])
+        style.addSource(src)
+        func hex(_ v: Int) -> UIColor { UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
+        let asphalt = hex(dark ? 0x3b4350 : 0x646b76), white = hex(dark ? 0xdfe5ee : 0xffffff)
+        var above = style.layer(withIdentifier: "sluip-route")
+        func add(_ l: MLNVectorStyleLayer, _ kind: String) {
+            l.predicate = NSPredicate(format: "k == %@", kind)
+            l.isVisible = false
+            if let a = above { style.insertLayer(l, above: a) } else { style.addLayer(l) }
+            above = l
+        }
+        func line(_ id: String, _ kind: String, _ color: UIColor, _ w: Any, round: Bool = false, opacity: Double = 1) {
+            let l = MLNLineStyleLayer(identifier: "sluip-weg-" + id, source: src)
+            l.lineColor = NSExpression(forConstantValue: color)
+            l.lineWidth = meters(w)
+            l.lineCap = NSExpression(forConstantValue: round ? "round" : "butt")
+            l.lineJoin = NSExpression(forConstantValue: "round")
+            l.lineOpacity = NSExpression(forConstantValue: opacity)
+            add(l, kind)
+        }
+        func fill(_ kind: String, _ color: UIColor) {
+            let l = MLNFillStyleLayer(identifier: "sluip-weg-" + kind, source: src)
+            l.fillColor = NSExpression(forConstantValue: color)
+            add(l, kind)
+        }
+        func block(_ kind: String, _ color: UIColor) {
+            let l = MLNFillExtrusionStyleLayer(identifier: "sluip-weg-" + kind, source: src)
+            l.fillExtrusionColor = NSExpression(forConstantValue: color)
+            l.fillExtrusionHeight = NSExpression(forKeyPath: "h")
+            l.fillExtrusionBase = NSExpression(forKeyPath: "b")
+            l.fillExtrusionOpacity = NSExpression(forConstantValue: 0.93)
+            l.fillExtrusionHasVerticalGradient = NSExpression(forConstantValue: false)
+            add(l, kind)
+        }
+        // Zelfde volgorde en kleuren als wegLayers en WC in index.html
+        let w: [Any] = ["get", "w"]
+        line("bUn", "bUn", asphalt, w, round: true)
+        line("mUn", "mUn", white, 0.16)
+        fill("verge", hex(dark ? 0x2f3641 : 0x7b828c))
+        fill("edge", white)
+        line("joint", "joint", asphalt, w, round: true)
+        fill("asph", asphalt)
+        line("lane", "lane", sluipAccent, w, opacity: 0.42)
+        line("dash", "dash", white, 0.17)
+        let arrows = MLNSymbolStyleLayer(identifier: "sluip-weg-arr", source: src)
+        arrows.iconImageName = NSExpression(forKeyPath: "i")
+        arrows.iconRotation = NSExpression(forKeyPath: "r")
+        arrows.iconRotationAlignment = NSExpression(forConstantValue: "map")
+        arrows.iconPitchAlignment = NSExpression(forConstantValue: "map")
+        arrows.iconAllowsOverlap = NSExpression(forConstantValue: true)
+        arrows.iconIgnoresPlacement = NSExpression(forConstantValue: true)
+        arrows.iconScale = meters(6.5 / 220)
+        add(arrows, "arr")
+        line("rand", "route", UIColor(red: 0.024, green: 0.251, blue: 0.227, alpha: 1), 2.3, round: true, opacity: 0.9)
+        line("route", "route", sluipAccent, 1.8, round: true)
+        block("deck", hex(dark ? 0x59626f : 0xb9bec6))
+        block("top", hex(dark ? 0x434c5a : 0x737a86))
+        block("mark", white)
+        if wegVisible { wegVisible = false; wegBack.forEach { $0() }; wegBack = [] }
+        NSLog("SLUIPTEST wegbeeld getekend")
+    }
+
+    // Pijl op het wegdek; zelfde vorm als arrowImg in index.html
+    static func arrow(_ name: String) -> UIImage {
+        let angles: [String: Double] = ["through": 0, "slight_right": 35, "right": 80, "sharp_right": 120, "slight_left": -35, "left": -80, "sharp_left": -120,
+                                         "merge_to_left": -30, "merge_to_right": 30, "reverse": -170]
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 96, height: 220), format: format).image { ctx in
+            let g = ctx.cgContext
+            g.setStrokeColor(UIColor.white.cgColor)
+            g.setFillColor(UIColor.white.cgColor)
+            g.setLineWidth(13)
+            g.setLineJoin(.round)
+            for key in name.dropFirst(3).split(separator: "+").map(String.init) {
+                let a = (angles[key] ?? 0) * .pi / 180, straight = key == "through"
+                let y = straight ? 70.0 : 120.0, len = straight ? 0.0 : 46.0
+                let tip = CGPoint(x: 48 + sin(a) * len, y: y - cos(a) * len)
+                g.move(to: CGPoint(x: 48, y: 214))
+                g.addLine(to: CGPoint(x: 48, y: y))
+                g.addLine(to: tip)
+                g.strokePath()
+                g.saveGState()
+                g.translateBy(x: tip.x, y: tip.y)
+                g.rotate(by: a)
+                g.move(to: CGPoint(x: 0, y: -58))
+                g.addLine(to: CGPoint(x: 24, y: 4))
+                g.addLine(to: CGPoint(x: -24, y: 4))
+                g.fillPath()
+                g.restoreGState()
+            }
+        }
+    }
+
+    func showWeg(_ on: Bool) {
+        guard on != wegVisible, styleReady, let style = map?.style else { return }
+        wegVisible = on
+        for l in style.layers where l.identifier.hasPrefix("sluip-weg-") { l.isVisible = on }
+        if !on {
+            wegBack.forEach { $0() }
+            wegBack = []
+            return
+        }
+        // De gewone wegen, routelijn, verkeer en wegnummers verbergen; straatnamen rechtop
+        for l in style.layers where !l.identifier.hasPrefix("sluip-weg-") {
+            let kind = (l as? MLNVectorStyleLayer)?.sourceLayerIdentifier ?? "", id = l.identifier
+            let sym = l as? MLNSymbolStyleLayer
+            if kind == "transportation" || id.hasPrefix("sluip-") || (sym != nil && (kind.hasPrefix("water") || ["shield", "motorway", "major"].contains { id.contains($0) })) {
+                if l.isVisible { l.isVisible = false; wegBack.append { l.isVisible = true } }
+            } else if let t = sym, kind == "transportation_name" {
+                let was = t.textPitchAlignment
+                t.textPitchAlignment = NSExpression(forConstantValue: "viewport")
+                wegBack.append { t.textPitchAlignment = was }
+            }
+        }
+        NSLog("SLUIPTEST wegbeeld aan")
     }
 
     func zoom(by factor: Double) {
@@ -542,10 +761,10 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     var maneuver: CPManeuver?
     var lastKey = ""
     var lastTrip = -1
-    // CarPlay geeft bij het verslepen de totale verschuiving sinds het begin van het gebaar; wij schuiven alleen het verschil
-    var lastPan = CGPoint.zero
     var searchWork: DispatchWorkItem?
     var barState = ""
+    var freeButtons: [CPMapButton] = []
+    var navButtons: [CPMapButton] = []
     var panning = false
     var searchDone: (([CPListItem]) -> Void)?
     var searchQuery = ""
@@ -583,12 +802,15 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
             b.image = UIImage(systemName: symbol)
             return b
         }
-        template.mapButtons = [
+        let basis = [
             button("location.fill") { [weak self] in self?.mapVC?.follow = true; self?.refresh() },
             button("plus") { [weak self] in self?.mapVC?.zoom(by: 0.6) },
-            button("minus") { [weak self] in self?.mapVC?.zoom(by: 1.6) },
-            button("arrow.up.and.down.and.arrow.left.and.right") { [weak self] in self?.mapTemplate?.showPanningInterface(animated: true) }
+            button("minus") { [weak self] in self?.mapVC?.zoom(by: 1.6) }
         ]
+        // CarPlay staat vier knoppen toe: tijdens de rit wisselt de vierde tussen wegbeeld en gewone kaart (verschuiven staat dan ook onder Meer)
+        freeButtons = basis + [button("arrow.up.and.down.and.arrow.left.and.right") { [weak self] in self?.mapTemplate?.showPanningInterface(animated: true) }]
+        navButtons = basis + [button("road.lanes") { CarState.shared.js("weg") }]
+        template.mapButtons = freeButtons
         interfaceController.setRootTemplate(template, animated: false) { _, _ in }
         CarState.shared.onChange = { [weak self] in self?.refresh() }
         CarState.shared.onResults = { [weak self] q in self?.deliverResults(q) }
@@ -623,17 +845,13 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
 
     // Kaart verslepen: met de vinger, of met de pijlen in de versleepstand
     func mapTemplateDidBeginPanGesture(_ mapTemplate: CPMapTemplate) {
-        mapVC?.follow = false
-        lastPan = .zero
+        NSLog("SLUIPTEST schuiven begint")
     }
 
     func mapTemplate(_ mapTemplate: CPMapTemplate, didUpdatePanGestureWithTranslation translation: CGPoint, velocity: CGPoint) {
-        mapVC?.pan(by: CGPoint(x: translation.x - lastPan.x, y: translation.y - lastPan.y))
-        lastPan = translation
-    }
-
-    func mapTemplate(_ mapTemplate: CPMapTemplate, didEndPanGestureWithVelocity velocity: CGPoint) {
-        lastPan = .zero
+        // CarPlay geeft per melding het stukje sinds de vorige melding, niet het totaal sinds het begin van het gebaar
+        NSLog("SLUIPTEST schuiven %.1f %.1f snelheid %.0f %.0f", translation.x, translation.y, velocity.x, velocity.y)
+        mapVC?.pan(by: translation)
     }
 
     func mapTemplate(_ mapTemplate: CPMapTemplate, panWith direction: CPMapTemplate.PanDirection) {
@@ -646,7 +864,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
     }
 
     func mapTemplateDidShowPanningInterface(_ mapTemplate: CPMapTemplate) {
-        mapVC?.follow = false
+        mapVC?.letGo()
         panning = true
         refresh()
     }
@@ -672,7 +890,9 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         let ev: (String, String, () -> Void) = ("Laadpaal langs de route", "Als tussenstop toevoegen", { CarState.shared.js("stations", "ev") })
         let settings: (String, String, () -> Void) = ("Instellingen", "Spraak, verkeer, flitsers, vermijden", { CarState.shared.js("settings") })
         if s.navigating {
-            rows = [stop, fuel, ev, settings]
+            rows = [stop, fuel, ev, ("Kaart verschuiven", "Met pijlen rondkijken", { [weak self] in
+                self?.popRoot { self?.mapTemplate?.showPanningInterface(animated: true) }
+            }), settings]
         } else if previewTrip != nil {
             rows = [stop, ("Vertrektijd", "Reistijd per vertrektijd en een herinnering", { CarState.shared.js("depart") }), fuel, ev]
         } else {
@@ -912,6 +1132,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         let state = panning ? "pan" : (s.navigating ? "nav" : (previewTrip != nil ? "kies" : "vrij"))
         if barState != state {
             barState = state
+            mapTemplate.mapButtons = s.navigating ? navButtons : freeButtons
             if panning {
                 mapTemplate.leadingNavigationBarButtons = []
                 mapTemplate.trailingNavigationBarButtons = [CPBarButton(title: "Klaar") { [weak self] _ in
