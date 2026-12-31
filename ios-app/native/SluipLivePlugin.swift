@@ -3,6 +3,7 @@ import UIKit
 import Capacitor
 import ActivityKit
 import CoreLocation
+import MapLibre
 import UserNotifications
 
 // Brug tussen de webapp en de Live Activity (vergrendelscherm, Dynamic Island en CarPlay-dashboard).
@@ -24,6 +25,7 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "note", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "results", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "remind", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "weg", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise)
     ]
 
@@ -259,8 +261,31 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
             if !fresh, let v = call.getDouble("spd") { car.speedKmh = Int(v) }
             if let v = call.getDouble("lim") { car.limitKmh = Int(v) }
             car.changed()
+            // Is het autoscherm aangesloten, en draait de webapp onzichtbaar achter de autokaart? Dan stuurt hij de wegen alleen hierheen.
+            call.resolve(["car": car.onChange != nil, "achter": SluipWeb.shared.parent != nil])
         }
-        call.resolve()
+    }
+
+    // Wegbeeld met rijstroken aan of uit; `data` (GeoJSON) en `path` komen alleen mee als de weg veranderd is
+    @objc func weg(_ call: CAPPluginCall) {
+        var on = call.getBool("on") ?? false
+        let pts = coords(call.getArray("path") ?? [])
+        var shape: MLNShape?
+        if let text = call.getString("data") {
+            shape = try? MLNShape(data: Data(text.utf8), encoding: String.Encoding.utf8.rawValue)
+            if shape == nil { on = false; NSLog("SLUIPTEST weg: gegevens onleesbaar") }
+        }
+        DispatchQueue.main.async {
+            let car = CarState.shared
+            if let shape = shape {
+                car.wegShape = shape
+                car.wegPath = pts
+                car.wegVersion += 1
+            }
+            car.wegOn = on
+            car.changed()
+            call.resolve()
+        }
     }
 
     // Rit beëindigen; ook bij het opstarten van de webapp als die niet navigeert, zodat CarPlay na herladen terugvalt op de vrije kaart
@@ -269,6 +294,9 @@ public class SluipLivePlugin: CAPPlugin, CAPBridgedPlugin {
             let car = CarState.shared
             car.navigating = false
             car.lanes = ""
+            car.wegOn = false
+            car.wegShape = nil
+            car.wegPath = []
             car.preview = false
             car.setRoute([], dest: car.dest)
             car.changed()

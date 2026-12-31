@@ -546,6 +546,14 @@ function phrase(x){
   return v;
 }
 function laneAt(route,off){return route.lanes.find(s=>off>=s.a-1&&off<=s.b+1);}
+/* strookadvies van TomTom, aangevuld met de pijlen uit OpenStreetMap waar TomTom niets geeft */
+const laneKeus=q=>q.lanes.length>1&&q.lanes.some(l=>l.follow)&&!q.lanes.every(l=>l.follow);
+function laneSecs(route){const T=route.lanes,E=Weg.rt===route?Weg.secs.filter(q=>!T.some(t=>t.a<q.b+30&&t.b>q.a-30)):[];return E.length?T.concat(E).sort((a,b)=>a.a-b.a):T;}
+/* eerste plek waar je moet kiezen, tot en met je volgende afslag; 45 seconden vooraf (minstens 400 m, hoogstens 2 km) */
+function laneNext(route,off,v,xo){const L=laneSecs(route).filter(q=>q.b>=off-1&&q.a<=xo+30),far=Math.min(2000,Math.max(400,v*45)),few=Math.min(800,Math.max(250,v*20));
+  return L.find(q=>laneKeus(q)&&q.a-off<far)||L.find(q=>q.lanes.length>1&&q.lanes.some(l=>l.follow)&&q.a-off<few)||null;}
+/* het strookadvies dat bij een afslag hoort: het laatste keuzestuk vlak ervoor */
+function laneFor(route,xo){return laneSecs(route).filter(q=>laneKeus(q)&&q.a<xo&&q.b>xo-400).pop();}
 function laneHint(sec){
   if(!sec)return'';const n=sec.lanes.length,F=sec.lanes.map((l,i)=>l.follow?i:-1).filter(i=>i>=0),k=F.length;
   if(!k||k===n||n<2)return'';const num=['','','twee','drie','vier','vijf'][k]||k;
@@ -852,6 +860,15 @@ function set3d(){
   if(navigating)camera();else map.easeTo({pitch:cfg.view3d?55:0,duration:500});
 }
 $('v3d').onclick=()=>{cfg.view3d=!cfg.view3d;store.set('sluip.cfg',cfg);set3d();toast(cfg.view3d?'3D-weergave aan':'Platte kaart',1500);};
+/* slecht bereik: maplibre probeert een mislukte kaarttegel of kaartstijl niet zelf opnieuw. Wij wel: na 2, 4 en dan elke 8 seconden, en meteen als het netwerk terug is.
+   Niet voor de verkeerstegels van TomTom (tegoed). shortcut: leunt op interne namen van maplibre 4.7.1, nalopen bij een nieuwe versie.
+   actor=null: echt opnieuw ophalen in plaats van wachten op de mislukte aanvraag */
+let errT=0,errN=0;
+const badTiles=()=>!map.style?[]:Object.entries(map.style.sourceCaches).filter(([k])=>k!=='flow').flatMap(([,c])=>Object.keys(c._tiles||{}).filter(i=>c._tiles[i].state==='errored').map(i=>[c,i]));
+function mapRetry(){clearTimeout(errT);errT=0;if(!mapReady)map.setStyle(STYLES[curStyle],{diff:false});else{const b=badTiles();if(!b.length){errN=0;return;}b.forEach(([c,i])=>{c._tiles[i].actor=null;c._reloadTile(i,'loading');});}
+  errN++;errT=setTimeout(mapRetry,Math.min(8000,2000*2**errN));}
+map.on('error',e=>{if(!errT&&e.sourceId!=='flow'&&(e.tile||!mapReady))errT=setTimeout(mapRetry,2000);});
+addEventListener('online',()=>{errN=0;mapRetry();});
 map.on('style.load',()=>{            // ook na wisselen tussen dag- en nachtkaart
   try{tuneStyle();}catch(e){}
   if(!map.getSource('route')){
@@ -939,10 +956,10 @@ $('aiBtn').innerHTML=ico('spark');$('gear').innerHTML=ico('gear');$('rep').inner
 $('mute').onclick=()=>{cfg.voice=!cfg.voice;store.set('sluip.cfg',cfg);muteIcon();if(!cfg.voice){try{speechSynthesis.cancel();}catch(e){}}toast(cfg.voice?'Spraak aan':'Spraak uit',1500);};
 
 /* ---- wegbeeld: rijstroken, strepen, pijlen en viaducten op ware grootte (OpenStreetMap), met de route op de juiste strook ---- */
-const Weg={ways:new Map(),shown:false,path:null,offs:[],got:{},rt:null,lanes:null,at:-1e9,bad:0,busy:false,wait:0,srv:0,bord:null,bid:'',back:[]};
+const Weg={ways:new Map(),shown:false,path:null,offs:[],got:{},rt:null,lanes:null,at:-1e9,bad:0,busy:false,wait:0,srv:0,bord:null,bid:'',back:[],F:null,fd:null,car:false,achter:false,carF:null,carOn:null,seen:[],secs:[],path0:null};
 const WG={o:null,kx:0,ky:111320,
   to(p){return[(p.lon-this.o.lon)*this.kx,(p.lat-this.o.lat)*this.ky];},
-  ll(q){return[this.o.lon+q[0]/this.kx,this.o.lat+q[1]/this.ky];}};
+  ll(q){return[Math.round((this.o.lon+q[0]/this.kx)*1e7)/1e7,Math.round((this.o.lat+q[1]/this.ky)*1e7)/1e7];}};
 const vsub=(a,b)=>[a[0]-b[0],a[1]-b[1]],vlen=a=>Math.hypot(a[0],a[1]);
 function normals(P){return P.map((p,i)=>{const a=P[Math.max(0,i-1)],b=P[Math.min(P.length-1,i+1)],d=vsub(b,a),l=vlen(d)||1;return[d[1]/l,-d[0]/l];});}     // wijst naar rechts
 function dens(P,st){const o=[P[0]];for(let i=1;i<P.length;i++){const a=P[i-1],d=vsub(P[i],a),n=Math.max(1,Math.ceil(vlen(d)/st));for(let k=1;k<=n;k++)o.push([a[0]+d[0]*k/n,a[1]+d[1]*k/n]);}return o;}
@@ -964,7 +981,7 @@ function wegLoad(els){els.forEach(e=>{if(e.type==='way'&&e.geometry&&!Weg.ways.h
 function wegBuild(route,offs){
   const p0=pointAt(route,offs);WG.o={lat:p0.lat,lon:p0.lon};WG.kx=111320*Math.cos(p0.lat*Math.PI/180);
   const W=[],key=q=>q.lat.toFixed(6)+','+q.lon.toFixed(6),at={};
-  Weg.ways.forEach(e=>{const w=wayInfo(e);if(w.tunnel)return;w.k0=key(e.geometry[0]);w.k1=key(e.geometry[e.geometry.length-1]);w.P=w.O=dens(e.geometry.map(q=>WG.to(q)),10);w.keys=e.geometry.map(key);W.push(w);
+  Weg.ways.forEach(e=>{const w=wayInfo(e);w.k0=key(e.geometry[0]);w.k1=key(e.geometry[e.geometry.length-1]);w.P=w.O=dens(e.geometry.map(q=>WG.to(q)),10);w.keys=e.geometry.map(key);W.push(w);
     (at[w.k0]=at[w.k0]||{out:[],in:[]}).out.push(w);(at[w.k1]=at[w.k1]||{out:[],in:[]}).in.push(w);
     w.keys.slice(1,-1).forEach(k=>{(at[k]=at[k]||{out:[],in:[]});(at[k].mid=at[k].mid||[]).push(w);});});
   /* splitsing en samenvoeging: tak begint op zijn eigen stroken in plaats van midden op de hoofdbaan */
@@ -996,30 +1013,64 @@ const c=cumOf(w.P),L=c[c.length-1],D=Math.min(70,L);const f=i=>{const d=end?L-c[
     w.e=w.C.map(c=>{const f=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);},x=b.slice();if(a){const t=1-f(c/D);x[0]+=(a[0]-b[0])*t;x[1]+=(a[1]-b[1])*t;}if(z){const t=1-f((w.L-c)/D);x[0]+=(z[0]-b[0])*t;x[1]+=(z[1]-b[1])*t;}return x;});});
   /* route op de wegen leggen */
   const cell={},G=40;W.forEach(w=>{for(let i=0;i<w.O.length-1;i++){const k=Math.floor(w.O[i][0]/G)+','+Math.floor(w.O[i][1]/G);(cell[k]=cell[k]||[]).push([w,i]);}});
-  const a0=Math.max(0,offs-600),b0=Math.min(route.len,offs+4500),S=[];let cur=null;
-  for(let o=a0;o<=b0;o+=10){const g=pointAt(route,o),q=WG.to(g),br=g.brg*Math.PI/180,D=[Math.sin(br),Math.cos(br)];let best=null;
+  const a0=Math.max(0,offs-600),b0=Math.min(route.len,offs+4500),S=[];
+  for(let o=a0;o<=b0;o+=10){const g=pointAt(route,o),q=WG.to(g),br=g.brg*Math.PI/180,D=[Math.sin(br),Math.cos(br)],K=new Map();
     const cx=Math.floor(q[0]/G),cy=Math.floor(q[1]/G);
     for(let x=-1;x<2;x++)for(let y=-1;y<2;y++)(cell[(cx+x)+','+(cy+y)]||[]).forEach(([w,i])=>{const a=w.O[i],d=vsub(w.O[i+1],a),l=vlen(d)||1,t=Math.max(0,Math.min(1,((q[0]-a[0])*d[0]+(q[1]-a[1])*d[1])/(l*l))),c=[a[0]+d[0]*t,a[1]+d[1]*t];
       let cs=(d[0]*D[0]+d[1]*D[1])/l,back=false;if(cs<0&&!w.one){cs=-cs;back=true;}if(cs<.8)return;
-      const ds=vlen(vsub(q,c)),A=w.P[i],E=vsub(w.P[i+1],A),el=vlen(E)||1,sc=ds+(1-cs)*30+(cur&&w!==cur?3:0);if(ds<16&&(!best||sc<best.sc))best={sc,w,i,t,c:[A[0]+E[0]*t,A[1]+E[1]*t],d:[E[0]/el,E[1]/el],back};});
-    if(best)cur=best.w;S.push({o,q,m:best});}
+      const ds=vlen(vsub(q,c)),sc=ds+(1-cs)*30,p=K.get(w);if(ds>=16||p&&p.sc<=sc)return;const A=w.P[i],E=vsub(w.P[i+1],A),el=vlen(E)||1;K.set(w,{sc,w,i,t,c:[A[0]+E[0]*t,A[1]+E[1]*t],d:[E[0]/el,E[1]/el],back,rest:w.L-(back?w.L-w.C[i]:w.C[i])});});
+    S.push({o,q,D,m:null,K:[...K.values()].sort((a,b)=>a.sc-b.sc).slice(0,5)});}
+  /* toegestane stroken: eerst TomTom, anders de pijlen op de weg die bij je volgende afslag horen */
+  const TD={through:'STRAIGHT',slight_right:'SLIGHT_RIGHT',right:'RIGHT',sharp_right:'SHARP_RIGHT',slight_left:'SLIGHT_LEFT',left:'LEFT',sharp_left:'SHARP_LEFT',reverse:'LEFT_U_TURN'};
+  const lanesFor=(m,o)=>{const w=m.w,n=m.back?w.nb:w.nf,sec=laneAt(route,o),all=[...Array(n).keys()];
+    if(sec&&sec.lanes.some(l=>l.follow)&&!sec.lanes.every(l=>l.follow)){const f=sec.lanes.map(l=>!!l.follow),r=f[f.length-1],d=n-f.length,ok=[];f.forEach((v,i)=>{const k=r?i+d:i;if(v&&k>=0&&k<n)ok.push(k);});if(ok.length)return{ok,adv:true};}
+    const T=!m.back&&w.turn&&w.turn.length===n?w.turn:null;if(!T)return{ok:all};
+    const x=route.ins.find(q=>q.off>o-5),a=x&&!/^ARRIVE/.test(x.man)&&x.off-o<(w.mw?900:Math.min(300,m.rest+60))?MANG[x.man]??0:0,re=a>=15?/right/:a<=-15?/left/:/through/;
+    const hit=t=>t.some(k=>re.test(k)&&!/merge/.test(k))||re.source==='through'&&!t.length;let ok=all.filter(i=>hit(T[i]));
+    if(!ok.length)return{ok:all};
+    return{ok,adv:ok.length<n,sec:ok.length<n&&T.some(t=>t.some(k=>TD[k]))?T.map((t,i)=>({dirs:t.map(k=>TD[k]).filter(Boolean),follow:ok.includes(i)?TD[t.find(k=>re.test(k)&&TD[k])]||'STRAIGHT':''})):null};};
+  S.forEach(s=>s.K.forEach(k=>Object.assign(k,lanesFor(k,s.o))));
+  /* vooruitkijken: ruim voor een voorsorteervak al naar de goede kant */
+  let fut=null;for(let i=S.length-1;i>=0;i--){const k=S[i].K[0];if(k&&k.adv){const n=k.back?k.w.nb:k.w.nf,R=k.ok.includes(n-1);fut={i,ok:R?k.ok.map(x=>x-n):k.ok,R};}else if(fut&&k&&fut.i-i<=(k.w.mw||k.w.h==='trunk'?80:12))S[i].fut=fut;}
+  /* de vorige lijn vlak voor de auto aanhouden, zodat hij bij het bijwerken niet verspringt */
+  const old=(Weg.path0||[]).map(q=>WG.to({lon:q[0],lat:q[1]}));
+  if(old.length)S.forEach(s=>{if(s.o<offs-50||s.o>offs+800)return;let b=20,p=null;for(const q of old){const e=vlen(vsub(q,s.q));if(e<b){b=e;p=q;}}s.old=p;});
+  const lnk={},near=(a,b)=>{if(a===b)return 0;const k=a.id<b.id?a.id+'|'+b.id:b.id+'|'+a.id;return lnk[k]??(lnk[k]=a.keys.some(q=>b.keys.includes(q))?.5:6);};
+  let prev=null;const T=S.filter(s=>s.K.length);
+  T.forEach(s=>{const st=[];s.K.forEach(m=>{const w=m.w,n=m.back?w.nb:w.nf,R=m.back?[-m.d[1],m.d[0]]:[m.d[1],-m.d[0]],sg=m.back?-1:1;
+      for(let i=0;i<Math.max(1,n);i++){const X=laneX(w,i,m.back)*sg,p=[m.c[0]+R[0]*X,m.c[1]+R[1]*X];let c=m.sc*.6+(m.ok.includes(i)?0:25);
+        if(s.fut){const k=s.fut.R?i-n:i;c+=.2*Math.min(...s.fut.ok.map(x=>Math.abs(x-k)));}
+        if(s.old)c+=.08*Math.abs((p[0]-s.old[0])*s.D[1]-(p[1]-s.old[1])*s.D[0]);
+        st.push({m,i,p,c,b:null,R});}});
+    if(prev){const gap=(s.o-prev.o)/10,d=vsub(s.q,prev.q),l=vlen(d)||1,N=[d[1]/l,-d[0]/l];
+      st.forEach(a=>{let m=1e9;for(const b of prev.st){const v=vsub(a.p,b.p),c=b.c+Math.abs(v[0]*N[0]+v[1]*N[1])/gap+near(a.m.w,b.m.w);if(c<m){m=c;a.b=b;}}a.c+=m;});}
+    else st.forEach(a=>a.c+=(a.m.back?a.m.w.nb:a.m.w.nf)-1-a.i);
+    s.st=st;prev=s;});
+  if(prev){let e=prev.st.reduce((a,b)=>b.c<a.c?b:a);for(let i=T.length-1;i>=0;i--){const s=T[i];s.m=e.m;s.ok=e.m.ok;s.adv=e.m.adv;s.p=e.p;s.R=e.R;e=e.b;}}
+  /* van strook wisselen in een lange, rustige beweging die klaar is voor het voorsorteervak begint */
+  const add=S.map(()=>[0,0]);
+  for(let i=1;i<S.length;i++){const a=S[i-1],b=S[i];if(!a.m||!b.m)continue;const sg=m=>m.back?-1:1,d=[a.m.d[0]*sg(a.m)+b.m.d[0]*sg(b.m),a.m.d[1]*sg(a.m)+b.m.d[1]*sg(b.m)],l=vlen(d)||1,N=[d[1]/l,-d[0]/l],v=vsub(b.p,a.p),J=v[0]*N[0]+v[1]*N[1];if(Math.abs(J)<.8)continue;
+    /* liefst vooraf; wat niet past omdat je daar nog op een voorsorteerstrook hoort, erna */
+    const L=b.m.w.mw||b.m.w.h==='trunk'?14:4,vrij=k=>{const s=S[k];return s&&s.m&&!s.adv&&s.D[0]*b.D[0]+s.D[1]*b.D[1]>.9;};let B=0,A=0;while(B<L&&vrij(i-1-B))B++;while(A+B<L&&vrij(i+A))A++;
+    while(B<2&&S[i-1-B]&&S[i-1-B].m)B++;while(A+B<4&&S[i+A]&&S[i+A].m)A++;
+    for(let k=-B;k<A;k++){const t=(k+B+.5)/(A+B),f=J*(t*t*(3-2*t)-(k>=0));add[i+k][0]+=N[0]*f;add[i+k][1]+=N[1]*f;}}
+  S.forEach((s,i)=>{if(s.p)s.p=[s.p[0]+add[i][0],s.p[1]+add[i][1]];s.st=s.K=null;});
+  /* gaten (kruising, bocht): de afstand tot de route geleidelijk laten overlopen */
+  const lat=s=>(s.p[0]-s.q[0])*s.D[1]-(s.p[1]-s.q[1])*s.D[0];
+  for(let i=0;i<S.length;i++)if(!S[i].p){let a=i-1,b=i;while(b<S.length&&!S[b].p)b++;const x=a>=0?lat(S[a]):b<S.length?lat(S[b]):0,y=b<S.length?lat(S[b]):x;for(let k=i;k<b;k++){const s=S[k],f=x+(y-x)*(k-a)/(b-a);s.g=[s.q[0]+s.D[1]*f,s.q[1]-s.D[0]*f];}i=b;}
   const rw=new Set(S.filter(s=>s.m).map(s=>s.m.w));
-  /* toegestane stroken: eerst TomTom, anders de pijlen op de weg */
-  let last=null;S.forEach(s=>{if(!s.m)return;const w=s.m.w,n=s.m.back?w.nb:w.nf,sec=laneAt(route,s.o);let ok=null;
-    if(sec&&sec.lanes.some(l=>l.follow)&&!sec.lanes.every(l=>l.follow)){const f=sec.lanes.map(l=>!!l.follow),r=f[f.length-1],d=n-f.length;ok=[];f.forEach((v,i)=>{const k=r?i+d:i;if(v&&k>=0&&k<n)ok.push(k);});if(!ok.length)ok=null;}
-    s.adv=!!ok;if(!ok){ok=[];for(let i=0;i<n;i++){const T=w.turn&&w.turn[i]||[];if(!w.turn||w.link||!T.length||T.some(x=>/through/.test(x)))ok.push(i);}if(!ok.length)ok=[n-1];}
-    const x=ok.map(i=>laneX(w,i,s.m.back)),R=s.m.back?[-s.m.d[1],s.m.d[0]]:[s.m.d[1],-s.m.d[0]];const want=last==null?x[x.length-1]:x.reduce((a,b)=>Math.abs(b-last)<Math.abs(a-last)?b:a);last=want;
-    s.ok=ok;const sg=s.m.back?-1:1;s.p=[s.m.c[0]+R[0]*want*sg,s.m.c[1]+R[1]*want*sg];});
-  let raw=S.map(s=>s.p||s.q);
+  /* stroken uit OpenStreetMap waar TomTom niets geeft: ook voor het bovenpaneel en de stem */
+  const secs=[];S.forEach(s=>{const q=s.m&&s.m.sec;if(!q)return;const l=secs[secs.length-1];if(l&&l.w===s.m.w&&s.o-l.b<=20)l.b=s.o;else secs.push({a:s.o,b:s.o,w:s.m.w,lanes:q});});Weg.secs=secs.map(({a,b,lanes})=>({a,b,lanes}));
+  let raw=S.map(s=>s.p||s.g);
   /* vloeiend van strook wisselen zonder bochten af te snijden: gladstrijken en het verlies weer optellen */
   const gs=A=>A.map((p,i)=>{let x=0,y=0,g=0;const v=S[i].m&&(S[i].m.w.mw||S[i].m.w.h==='trunk')?10:1.2,m=Math.min(6,i,A.length-1-i);for(let j=-m;j<=m;j++){const q=A[i+j],u=Math.exp(-j*j/v);x+=q[0]*u;y+=q[1]*u;g+=u;}return[x/g,y/g];});
   const src=raw;raw=gs(src);for(let k=0;k<2;k++){const d=gs(src.map((p,i)=>vsub(p,raw[i])));raw=raw.map((p,i)=>[p[0]+d[i][0],p[1]+d[i][1]]);}
-  Weg.path=raw;Weg.offs=S.map(s=>s.o);
+  Weg.path=raw;Weg.path0=raw.map(q=>WG.ll(q));Weg.offs=S.map(s=>s.o);
   /* hoogte: alleen wat over de route heen gaat komt omhoog; de route zelf blijft op de grond */
   const cross=(p,q,r,s)=>{const d=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);return d(p,q,r)*d(p,q,s)<0&&d(r,s,p)*d(r,s,q)<0;};
   const cells={};raw.forEach((p,i)=>{if(i<raw.length-1){const k=Math.floor(p[0]/G)+','+Math.floor(p[1]/G);(cells[k]=cells[k]||[]).push(i);}});
   const under=new Set(),up=new Set();
-  W.forEach(w=>{if(rw.has(w))return;for(let i=0;i<w.P.length-1;i++){const cx=Math.floor(w.P[i][0]/G),cy=Math.floor(w.P[i][1]/G);for(let x=-1;x<2;x++)for(let y=-1;y<2;y++)for(const j of cells[(cx+x)+','+(cy+y)]||[])if(cross(w.P[i],w.P[i+1],raw[j],raw[j+1])){const l=S[j].m?S[j].m.w.layer:0;if(w.layer>l)up.add(w);else if(w.layer<l)under.add(w);}}});
+  W.forEach(w=>{if(rw.has(w)||w.tunnel)return;for(let i=0;i<w.P.length-1;i++){const cx=Math.floor(w.P[i][0]/G),cy=Math.floor(w.P[i][1]/G);for(let x=-1;x<2;x++)for(let y=-1;y<2;y++)for(const j of cells[(cx+x)+','+(cy+y)]||[])if(cross(w.P[i],w.P[i+1],raw[j],raw[j+1])){const l=S[j].m?S[j].m.w.layer:0;if(w.layer>l)up.add(w);else if(w.layer<l)under.add(w);}}});
   /* aangrenzende bruggen op dezelfde hoogte meenemen, opritten laten aflopen */
   W.forEach(w=>{if(w.bridge&&!rw.has(w)&&!up.has(w)&&[...up].some(u=>u.layer===w.layer&&w.P.some(p=>u.P.some(q=>vlen(vsub(p,q))<30))))up.add(w);});
   const H=6.2,dn={},rn={},relax=(m,src)=>{const Q=[...src];Q.forEach(k=>m[k]=0);while(Q.length){const k=Q.shift(),q=at[k];if(!q||m[k]>220)continue;q.out.concat(q.in).forEach(w=>{if(m===dn&&rw.has(w))return;const o=w.k0===k?w.k1:w.k0,v=m[k]+w.L;if(!(m[o]<=v)){m[o]=v;Q.push(o);}});}};
@@ -1030,7 +1081,7 @@ const c=cumOf(w.P),L=c[c.length-1],D=Math.min(70,L);const f=i=>{const d=end?L-c[
   const L=(P,p)=>({type:'Feature',properties:p,geometry:{type:'LineString',coordinates:P.map(q=>WG.ll(q))}});
   const quad=(a,b,c,d,p)=>({type:'Feature',properties:p,geometry:{type:'Polygon',coordinates:[[a,b,c,d,a].map(q=>WG.ll(q))]}});
   const cut=(P,C,a,b)=>{const o=[];const g=d=>{let i=1;while(i<C.length-1&&C[i]<d)i++;const t=C[i]>C[i-1]?(d-C[i-1])/(C[i]-C[i-1]):0;return[P[i-1][0]+(P[i][0]-P[i-1][0])*t,P[i-1][1]+(P[i][1]-P[i-1][1])*t];};o.push(g(a));for(let i=0;i<C.length;i++)if(C[i]>a&&C[i]<b)o.push(P[i]);o.push(g(b));return o;};
-  W.sort((a,b)=>a.layer-b.layer).forEach(w=>{const W0=w.n*w.lw,cx=(w.n/2-w.ref)*w.lw,big=!/residential|living|service|unclassified/.test(w.h);
+  W.filter(w=>!w.tunnel||rw.has(w)).sort((a,b)=>a.layer-b.layer).forEach(w=>{const W0=w.n*w.lw,cx=(w.n/2-w.ref)*w.lw,big=!/residential|living|service|unclassified/.test(w.h);
     let hi=0;for(let d=0;d<=w.L;d+=10)hi=Math.max(hi,hAt(w,d));
     const mid=shift(w.P,cx);
     /* vlak tussen linker- en rechterrand, aan de uiteinden een halve meter overlap tegen naden */
@@ -1072,9 +1123,10 @@ function wegLayers(c){
   return[['wUn','bUn',ln(c.as,W,'round')],['wUnM','mUn',ln(c.da,.16)],['wVerge','verge',fl(c.vg)],['wEdge','edge',fl(c.ed)],['wJ','joint',ln(c.as,W,'round')],['wAs','asph',fl(c.as)],['wLane','lane',ln('#2dd4bf',W,'butt',.42)],['wDash','dash',ln(c.da,.17)],
     ['wArr','arr',{type:'symbol',layout:{'icon-image':['get','i'],'icon-rotate':['get','r'],'icon-rotation-alignment':'map','icon-pitch-alignment':'map','icon-allow-overlap':true,'icon-ignore-placement':true,'icon-size':mW(6.5/220)},paint:{'icon-opacity':.92}}],
     ['wRC','route',ln('#06403a',2.3,'round',.9)],['wR','route',ln('#2dd4bf',1.8,'round')],['wDeck','deck',ex(c.dk)],['wTop','top',ex(c.tp)],['wMark','mark',ex(c.da)]];}
+const wegFc=()=>fc(Object.entries(Weg.F).flatMap(([k,l])=>l.map(f=>{f.properties.k=k;return f;})));
 function wegData(){const lbl=(map.getStyle().layers.find(l=>l.type==='symbol'&&!/^w[A-Z]/.test(l.id))||{}).id;
   /* alles in één bron met grote tegels: veertien losse bronnen maakten het beeld drie keer zo zwaar */
-  const d=fc(Object.entries(Weg.F).flatMap(([k,l])=>l.map(f=>{f.properties.k=k;return f;})));if(map.getSource('weg'))map.getSource('weg').setData(d);else map.addSource('weg',{type:'geojson',data:d,tolerance:.05,maxzoom:15,buffer:64});
+  const d=wegFc();if(map.getSource('weg'))map.getSource('weg').setData(d);else map.addSource('weg',{type:'geojson',data:d,tolerance:.05,maxzoom:15,buffer:64});
   wegLayers(WC[curStyle]).forEach(([id,src,def])=>{
     if(!map.getLayer(id))map.addLayer(Object.assign({id,source:'weg',filter:['==',['get','k'],src]},def),lbl);else if(def.type!=='fill')Object.keys(def.paint).concat(Object.keys(def.layout||{})).filter(p=>/line-width|icon-size/.test(p)).forEach(p=>p==='icon-size'?map.setLayoutProperty(id,p,def.layout[p]):map.setPaintProperty(id,p,def.paint[p]));});}
 function wegShow(on){
@@ -1099,26 +1151,40 @@ function wegSnap(g){if(!Weg.path||!curLoc||Weg.rt!==active)return null;const q=W
   if(!b||b.e>35)return null;const v=vsub(P[Math.min(P.length-1,b.i+2)],b.c),brg=(Math.atan2(v[0],v[1])*180/Math.PI+360)%360;return{p:WG.ll(b.c),brg};}
 /* bij een lage camera komen kaartspelden van achter de auto anders in de lucht terecht */
 function wegMarks(on){const h=(pos&&pos.heading||0)*Math.PI/180;hazM.concat(destMs,altMs).forEach(m=>{let v=true;if(on){const q=m.getLngLat(),x=(q.lng-pos.lon)*WG.kx,y=(q.lat-pos.lat)*WG.ky,f=x*Math.sin(h)+y*Math.cos(h);v=f>-15&&f<1200;}m.getElement().style.visibility=v?'':'hidden';});}
+function wegPts(rt,k){const P=[],z=Math.min(rt.len,k*3000+3300);for(let o=Math.max(0,k*3000-300);o<z;o+=100)P.push(pointAt(rt,o));P.push(pointAt(rt,z));return P;}
+/* al opgehaald? Bij elke routecontrole komt er een nieuwe route; dezelfde wegen niet opnieuw ophalen, dan blijft het beeld staan */
+const wegSeen=(rt,k)=>Weg.seen.length>0&&wegPts(rt,k).every(p=>Weg.seen.some(q=>Math.abs(q.lat-p.lat)<.001&&dist(p,q)<100));
 async function wegFetch(rt,k){
-  const P=[];for(let o=Math.max(0,k*3000-300);o<=Math.min(rt.len,k*3000+3300);o+=100){const p=pointAt(rt,o);P.push(p.lat.toFixed(5)+','+p.lon.toFixed(5));}const e=pointAt(rt,Math.min(rt.len,k*3000+3300));P.push(e.lat.toFixed(5)+','+e.lon.toFixed(5));
+  const P=wegPts(rt,k).map(p=>p.lat.toFixed(5)+','+p.lon.toFixed(5));
   const ar=r=>'(around:'+r+','+P.join(',')+')',q='[out:json][timeout:15];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street)(_link)?$"]'+ar(180)+';way["highway"="service"]'+ar(20)+';);out tags geom;';
   for(let i=0;i<OVERPASS.length;i++){const n=(Weg.srv+i)%OVERPASS.length,c=new AbortController(),t=setTimeout(()=>c.abort(),14000);
     try{const r=await fetch(OVERPASS[n],{method:'POST',body:new URLSearchParams({data:q}),signal:c.signal});if(r.ok){const j=await r.json();if(Array.isArray(j.elements)&&j.elements.length){Weg.srv=n;return j.elements;}}}catch(e){}finally{clearTimeout(t);}}
   return null;}
+/* CarPlay: de getekende weg en de lijn over de rijstroken doorsturen, alleen als er iets veranderd is */
+function wegCar(on){if(!Weg.car||on===Weg.carOn&&(!on||Weg.carF===Weg.F))return;const o={on};
+  if(on&&Weg.carF!==Weg.F){o.data=JSON.stringify(wegFc());o.path=Weg.path.flatMap(q=>WG.ll(q).reverse());Weg.carF=Weg.F;}
+  Weg.carOn=on;nat('SluipLive','weg',o).catch(()=>{Weg.carOn=Weg.carF=null;});}
+function wegZet(on){cfg.weg=on;store.set('sluip.cfg',cfg);Weg.wait=0;wegTick();wegKnop();}
 /* elke gps-meting: wegen vooruit ophalen, opnieuw opbouwen als dat nodig is, en terugvallen op het gewone beeld als er iets ontbreekt */
 function wegTick(){
-  if(!cfg.weg||!navigating||!active||!curLoc||!cfg.rotate||!mapReady||document.hidden){if(Weg.shown)wegShow(false);return;}
+  /* de telefoon tekent zelf; CarPlay krijgt dezelfde weg doorgestuurd, ook als de telefoon op slot is */
+  const phone=cfg.rotate&&mapReady&&!document.hidden&&!Weg.achter;
+  if(!cfg.weg||!navigating||!active||!curLoc||!(phone||Weg.car)){if(Weg.shown)wegShow(false);wegCar(false);return;}
   if(Weg.rt!==active){Weg.rt=active;Weg.got={};Weg.path=null;Weg.at=-1e9;}
-  const off=curLoc.off,k=Math.floor(off/3000),want=!Weg.got[k]?k:(off%3000>1000&&(k+1)*3000<active.len&&!Weg.got[k+1]?k+1:-1);
+  const off=curLoc.off,k=Math.floor(off/3000),have=n=>Weg.got[n]||wegSeen(active,n)&&(Weg.got[n]=1),want=!have(k)?k:((k+1)*3000<active.len&&!have(k+1)?k+1:-1);
   if(want>=0&&!Weg.busy&&Date.now()>Weg.wait){const rt=active;Weg.busy=true;
-    wegFetch(rt,want).then(els=>{if(!els){Weg.wait=Date.now()+30000;return;}wegLoad(els);if(Weg.rt===rt){Weg.got[want]=1;Weg.at=-1e9;}}).catch(()=>{Weg.wait=Date.now()+30000;}).finally(()=>{Weg.busy=false;});}
+    wegFetch(rt,want).then(els=>{if(!els){Weg.wait=Date.now()+30000;return;}wegLoad(els);wegPts(rt,want).forEach(p=>Weg.seen.push(p));if(Weg.rt===rt){Weg.got[want]=1;Weg.at=-1e9;}}).catch(()=>{Weg.wait=Date.now()+30000;}).finally(()=>{Weg.busy=false;});}
   if(Weg.got[k]&&(off-Weg.at>1500||off<Weg.at-100||Weg.lanes!==active.lanes)){
-    try{if(Weg.ways.size>5000)Weg.ways.forEach((e,id)=>{const g=e.geometry[0];if(dist(pos,g)>6000)Weg.ways.delete(id);});
-      wegBuild(active,off);wegData();if(!Weg.shown)map.getStyle().layers.forEach(l=>{if(/^w[A-Z]/.test(l.id))map.setLayoutProperty(l.id,'visibility','none');});Weg.at=off;Weg.lanes=active.lanes;}
+    try{if(Weg.ways.size>5000)Weg.ways.forEach((e,id)=>{const g=e.geometry[0];if(dist(pos,g)>6000)Weg.ways.delete(id);});Weg.seen=Weg.seen.filter(p=>dist(pos,p)<5000);
+      wegBuild(active,off);Weg.at=off;Weg.lanes=active.lanes;}
+    catch(e){console.error('wegbeeld',e);Weg.path=null;Weg.got={};Weg.wait=Date.now()+60000;Weg.at=-1e9;}}
+  if(phone&&Weg.path&&Weg.fd!==Weg.F){
+    try{wegData();if(!Weg.shown)map.getStyle().layers.forEach(l=>{if(/^w[A-Z]/.test(l.id))map.setLayoutProperty(l.id,'visibility','none');});Weg.fd=Weg.F;}
     catch(e){console.error('wegbeeld',e);Weg.path=null;Weg.got={};Weg.wait=Date.now()+60000;Weg.at=-1e9;}}
   const i=Weg.path?Math.round((off-Weg.offs[0])/10):-1,ok=!!Weg.path&&curLoc.d<45&&Weg.M.slice(Math.max(0,i-3),i+12).filter(Boolean).length>=8;
   Weg.bad=ok?0:Weg.bad+1;
-  if(!follow||!Weg.path||Weg.bad>=3)wegShow(false);else if(ok)wegShow(true);
+  const weg=Weg.path&&Weg.bad<3;if(!weg)wegCar(false);else if(ok)wegCar(true);
+  if(!phone||!follow||!weg)wegShow(false);else if(ok)wegShow(true);
   if(!Weg.shown)return;
   wegMarks(true);
   const x=active.ins.find(q=>q.off>off+5),d=x?x.off-off:1e9,t=x&&!/^ARRIVE/.test(x.man)&&d<900&&x.off<Weg.offs[Weg.offs.length-1]-30?(x.exit?'Afrit '+x.exit:(x.street||x.roads[0]||'')):'',id=t&&x.id+t+Weg.at;
@@ -1126,7 +1192,7 @@ function wegTick(){
   if(id!==Weg.bid){Weg.bid=id;if(Weg.bord)Weg.bord.remove();Weg.bord=null;
     if(t){const p=Weg.path[Math.round((x.off+(x.exit?25:0)-Weg.offs[0])/10)];if(p)Weg.bord=new maplibregl.Marker({element:mkEl('<div class="wbord">'+manIcon(x,20)+'<span>'+esc(t)+'</span></div>'),anchor:'bottom',offset:[0,-8]}).setLngLat(WG.ll(p)).addTo(map);}}
 }
-$('wegBtn').innerHTML=ico('road');$('wegBtn').onclick=()=>{cfg.weg=!cfg.weg;store.set('sluip.cfg',cfg);Weg.wait=0;wegTick();wegKnop();
+$('wegBtn').innerHTML=ico('road');$('wegBtn').onclick=()=>{wegZet(!cfg.weg);
   toast(!cfg.weg?'Gewone kaart':!cfg.rotate?'Zet eerst "Kaart draait mee" aan bij Instellingen':Weg.shown?'Wegbeeld met rijstroken':'Rijstroken laden…',2000);if(navigating)camera();};
 wegKnop();
 
@@ -1605,7 +1671,7 @@ async function nextLeg(){
 function remaining(){if(!active||!curLoc)return 0;const frac=active.time>0?1-timeAt(active,curLoc.off)/active.time:0;return Math.max(0,active.pred*frac);}
 function navUpdate(){
   if(!active||!pos)return;
-  curLoc=locate(active,pos);
+  curLoc=locate(active,pos);if(Weg.rt&&Weg.rt!==active)wegTick();     // nieuwe route: het pijltje blijft meteen op zijn strook
   camera();
   const left=active.len-curLoc.off;
   /* aankomst: vlak bij het einde van de route, of stilstaand binnen 150 m van de bestemming (parkeerterrein naast de weg),
@@ -1657,16 +1723,14 @@ function navUpdate(){
     const th=$('then');
     if(nx&&nx.off-x.off<250){th.innerHTML='<span class="mut">Daarna</span>'+manIcon(nx,26)+'<span>'+esc(/^ARRIVE/.test(nx.man)?'bestemming':(nx.street||cap(phrase(nx))))+'</span>';th.style.display='flex';}else th.style.display='none';
   }
-  /* rijstroken: tonen zodra je op het stuk rijdt, of er binnen 20 seconden rijden aankomt (minstens 250 m, hoogstens 800 m) */
-  const sec=laneAt(active,curLoc.off)||active.lanes.find(q=>q.a>curLoc.off&&q.a-curLoc.off<Math.min(800,Math.max(250,(pos.speed||0)*20)));
-  const show=sec&&sec.lanes.length>1&&sec.lanes.some(l=>l.follow)?sec:null;
+  const show=laneNext(active,curLoc.off,v,x.off);
   if(show!==laneKey){carLanes=show?show.lanes.map(l=>l.dirs.map(d=>ANG[d]??0).join('/')+(l.follow?'>'+(ANG[l.follow]??0):'')).join(';'):'';laneKey=show;$('lanes').innerHTML=show?laneHtml(show):'';$('lanes').style.display=show?'flex':'none';}
   /* spraak in stappen: ver vooraf, kort vooraf en op het moment zelf */
   const stages=v>22?[2000,1000,400]:v>12?[800,300]:[300],now=Math.max(35,v*3.5);
   let lvl=null;if(d<=now)lvl=0;else for(const q of stages)if(d<=q&&d>=q*.55)lvl=q;
   if(/^ARRIVE/.test(x.man)&&lvl>400)lvl=null;                 // aankomst niet al kilometers vooraf omroepen
   if(lvl!=null&&(said[x.id]==null||lvl<said[x.id])){said[x.id]=lvl;
-    const hint=lvl&&lvl<=400?laneHint(laneAt(active,x.off-15)):'';
+    const hint=lvl&&lvl<=1000?laneHint(laneFor(active,x.off)):'';
     /* twee afslagen kort na elkaar: in één zin, zoals "sla rechtsaf en daarna linksaf" */
     const chain=nx&&nx.off-x.off<180&&!/^ARRIVE/.test(nx.man)?', en '+phrase(Object.assign({},nx,{street:'',roads:[],sign:''})).replace(' ',' daarna '):'';
     const txt=lvl===0?cap(phrase(x))+chain:'Over '+sayDist(d)+', '+phrase(x)+chain+(hint?'. '+cap(hint):'');
@@ -1687,7 +1751,8 @@ function carSend(d,rem,left){if(!CAP)return;const now=Date.now();
     for(let i=0;i<n;i+=step)pts.push(+active.pts[i].lat.toFixed(5),+active.pts[i].lon.toFixed(5));pts.push(active.pts[n-1].lat,active.pts[n-1].lon);nat('SluipLive','route',{pts,dest:dest?dest.name:''}).catch(()=>{});}}
   if(!pos||now-carT<900)return;carT=now;const h=pos.heading!=null?pos.heading:(active&&curLoc?pointAt(active,curLoc.off+12).brg:null),o={lat:pos.lat,lon:pos.lon};
   if(h!=null)o.heading=h;if(d!=null){o.distM=Math.round(d);o.remS=Math.round(rem);o.leftM=Math.round(left);o.lanes=carLanes;
-    const lim=active&&curLoc?active.limits.find(q=>curLoc.off>=q.a&&curLoc.off<=q.b):null;o.spd=Math.round((pos.speed||0)*3.6);o.lim=lim?lim.v:0;}nat('SluipLive','pos',o).catch(()=>{});}
+    const lim=active&&curLoc?active.limits.find(q=>curLoc.off>=q.a&&curLoc.off<=q.b):null;o.spd=Math.round((pos.speed||0)*3.6);o.lim=lim?lim.v:0;}
+  nat('SluipLive','pos',o).then(r=>{Weg.car=!!(r&&r.car);Weg.achter=!!(r&&r.achter);if(!Weg.car)Weg.carOn=Weg.carF=null;}).catch(()=>{});}
 /* CarPlay: bestemming kiezen, zoeken en stoppen vanaf het autoscherm */
 let carList=[],carFound=[],carStations=[],carDep=[];
 function carPlaces(gs=guessNow()){if(!CAP)return;carList=gs?[{t:gs.name,s:'Waarschijnlijk je bestemming',p:gs}]:[];['home','work'].forEach(k=>{if(favs[k])carList.push({t:k==='home'?'Thuis':'Werk',s:favs[k].name,p:favs[k]});});
@@ -1702,7 +1767,7 @@ function carOptions(){if(!CAP||!options.length||!dest)return;carKey=null;
 async function carGo(p){if(navigating)stopNav(false);if(!pos)return;addingStop=false;await chooseDest({name:p.name,lat:p.lat,lon:p.lon});
   if(!navigating&&sheetMode==='options'&&options.length&&dest&&dest.lat===p.lat)carOptions();}
 /* instellingen die je op het autoscherm aan en uit kunt zetten */
-const CARSET=[['voice','Gesproken aanwijzingen'],['traffic','Verkeer op de kaart'],['incidents','Files en werkzaamheden'],['cameras','Flitsers'],['auto','Snellere route automatisch nemen'],['avMotor','Vermijd snelwegen'],['avToll','Vermijd tolwegen'],['avFerry','Vermijd veerboten'],['avUnpaved','Vermijd onverharde wegen']];
+const CARSET=[['voice','Gesproken aanwijzingen'],['traffic','Verkeer op de kaart'],['incidents','Files en werkzaamheden'],['cameras','Flitsers'],['weg','Wegbeeld met rijstroken'],['auto','Snellere route automatisch nemen'],['avMotor','Vermijd snelwegen'],['avToll','Vermijd tolwegen'],['avFerry','Vermijd veerboten'],['avUnpaved','Vermijd onverharde wegen']];
 function carSettings(){nat('SluipLive','list',{title:'Instellingen',cmd:'toggle',items:CARSET.map(q=>({t:q[1],s:cfg[q[0]]?'Aan':'Uit'}))}).catch(()=>{});}
 function carAddStop(p){if(!p)return;const d={name:p.name,lat:p.lat,lon:p.lon};
   if(navigating){plan.unshift(d);dest=plan[0];savePlan();toast('Tussenstop toegevoegd: '+d.name);reroute();}
@@ -1732,12 +1797,13 @@ window.sluipCar=(cmd,arg)=>{try{window.carWaitT=Date.now()+25000;
   else if(cmd==='depart')carDepart();
   else if(cmd==='departPick'){const r=carDep[arg],fin=plan[plan.length-1]||dest;if(r&&fin){if(arg===0)toast('Tik op Start om nu te vertrekken');else remind(r.t,r.pred,fin);}}
   else if(cmd==='settings')carSettings();
-  else if(cmd==='toggle'){const q=CARSET[arg];if(q){cfg[q[0]]=!cfg[q[0]];store.set('sluip.cfg',cfg);if(q[0]==='voice')muteIcon();if(q[0]==='traffic'){setTiles();carPlaces();}if(q[0]==='incidents'||q[0]==='cameras')refreshAlerts(true);carSettings();}}
+  else if(cmd==='toggle'){const q=CARSET[arg];if(q){cfg[q[0]]=!cfg[q[0]];store.set('sluip.cfg',cfg);if(q[0]==='voice')muteIcon();if(q[0]==='traffic'){setTiles();carPlaces();}if(q[0]==='incidents'||q[0]==='cameras')refreshAlerts(true);if(q[0]==='weg')wegZet(cfg.weg);carSettings();}}
+  else if(cmd==='weg')wegZet(!cfg.weg);
   else if(cmd==='ai'){$('aiTxt').value=String(arg);Promise.resolve($('aiGo').onclick()).then(()=>{if(!navigating&&sheetMode==='options'&&options.length)carOptions();});}
   else if(cmd==='report'){const q=String(arg).split('|'),k=isNaN(+q[0])?q[0]:+q[0];if(pos&&CAT[k]){addReport(k,{lat:pos.lat,lon:pos.lon,heading:pos.heading!=null?pos.heading:(active&&curLoc&&curLoc.d<60?pointAt(active,curLoc.off+12).brg:null)},+q[1]||0);say('Gemeld.');drawOwn();mapAlerts();}}
 }catch(e){}};
 if(CAP)setTimeout(()=>{if(!navigating)nat('SluipLive','end').catch(()=>{});},1500);   // na herladen door iOS blijft CarPlay anders in 'navigeren' hangen
-function liveEnd(){liveKey='';carKey=null;if(CAP)nat('SluipLive','end').catch(()=>{});}
+function liveEnd(){liveKey='';carKey=null;Weg.carOn=Weg.carF=null;if(CAP)nat('SluipLive','end').catch(()=>{});}
 function logKm(to){if(cfg.sim||tripM<200)return;kmLog.push({d:new Date(startT).toISOString(),from:tripFrom||'Startpunt',to,km:+(tripM/1000).toFixed(1)});kmLog=kmLog.slice(-2000);store.set('sluip.kmlog',kmLog);tripFrom=to;tripM=0;}
 function stopNav(arrived){liveEnd();
   if(CAP)nat('KeepAwake','allowSleep').catch(()=>{});

@@ -1,5 +1,6 @@
 import Foundation
 import CoreLocation
+import MapLibre
 
 // Gedeelde toestand tussen de webapp (via de plugin) en het CarPlay-scherm.
 final class CarState {
@@ -28,6 +29,11 @@ final class CarState {
     var speedKmh = 0
     var limitKmh = 0
     var flowKey = ""
+    // Wegbeeld met rijstroken: de weg zoals de webapp hem tekent (vormen met soort `k`) en de lijn over de rijstrook, een punt per 10 m
+    var wegOn = false
+    var wegShape: MLNShape?
+    var wegPath: [CLLocationCoordinate2D] = []
+    var wegVersion = 0
     var marks: [(String, CLLocationCoordinate2D)] = []
     var marksVersion = 0
     var preview = false

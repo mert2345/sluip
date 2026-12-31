@@ -153,10 +153,15 @@ jobs:
           screencapture -x shots/screen2.png || true
           sleep 20
           osascript -e 'tell application "Simulator" to activate' || true; sleep 2
+          # de gps rijdt met 25 m/s over dezelfde weg als het wegbeeld in SluipViewController (A13 met afrit)
+          xcrun simctl location "$DEV" start --speed=25 --interval=1 $(python3 -c "import json;p=json.load(open('../tests/sim/weg-auto.json'))['path'];print(' '.join('%.6f,%.6f'%(p[i],p[i+1]) for i in range(0,len(p),10)))") || true
           cliclick c:760,330 || true; sleep 2; cliclick c:518,262 || true; sleep 5      # eerste klik maakt het venster actief
           cliclick c:150,700 || true; sleep 1; cliclick c:760,330 || true; sleep 1; cliclick c:518,262 || true    # nog een poging als de eerste niet aankwam
           for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do sleep 7; screencapture -x shots/car$n.png || true; done
-          xcrun simctl spawn "$DEV" log show --last 4m --predicate 'eventMessage CONTAINS "SLUIPTEST"' --style compact 2>/dev/null | grep -v "log run" | tail -12 || true
+          # kaart verslepen: de logregels laten zien wat CarPlay doorgeeft, de foto's of de kaart de vinger volgt
+          for k in 1 2; do cliclick -w 40 dd:620,330 dm:640,330 dm:660,330 dm:680,330 dm:700,330 dm:720,330 dm:740,330 dm:760,330 du:760,330 || true; sleep 2; screencapture -x shots/sleep$k.png || true; done
+          cliclick -w 40 dd:760,330 dm:740,330 dm:720,330 dm:700,330 dm:680,330 dm:660,330 dm:640,330 dm:620,330 du:620,330 || true; sleep 2; screencapture -x shots/sleep3.png || true
+          xcrun simctl spawn "$DEV" log show --last 4m --predicate 'eventMessage CONTAINS "SLUIPTEST"' --style compact 2>/dev/null | grep -v "log run" | tail -70 | tee shots/log.txt || true
           # daarna de app ook op de iPhone openen: de webweergave verhuist naar het iPhone-scherm
           xcrun simctl launch "$DEV" nl.mertakay.sluip; sleep 12
           xcrun simctl io "$DEV" screenshot shots/iphone.png; screencapture -x shots/screen5.png || true

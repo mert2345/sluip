@@ -1,5 +1,5 @@
 """Rijdende test van het wegbeeld met rijstroken, op echte wegen (weg-*.json, (c) OpenStreetMap-bijdragers, ODbL).
-Gebruik: python wegbeeld.py <proef> [map voor schermafbeeldingen]   proef = snelweg | knooppunt | stad | wissel | storing"""
+Gebruik: python wegbeeld.py <proef> [map voor schermafbeeldingen]   proef = snelweg | knooppunt | stad | wissel | storing | auto (doorsturen naar CarPlay) | laden (slecht bereik, nieuwe route, strook op tijd)"""
 import sys, os, json, math, heapq
 import sim1000 as S
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -60,8 +60,12 @@ MEET = """()=>{const o={n:0,wissel:0,max:0,scheef:0,sprong:0,vals:[]};let was=We
   if(Weg.shown&&shown){const w=wegSnap(shown);if(!w)o.scheef=99;else{const a=WG.to({lon:shown[0],lat:shown[1]}),b=WG.to({lon:w.p[0],lat:w.p[1]});o.scheef=Math.max(o.scheef,Math.hypot(a[0]-b[0],a[1]-b[1]));}
     if(b0!=null)o.sprong=Math.max(o.sprong,Math.abs(((shownBrg-b0+540)%360)-180)/Math.max(1,dt/16));b0=shownBrg;}requestAnimationFrame(f);};requestAnimationFrame(f);}"""
 
+# nagemaakte iPhone-app: onthoudt wat er naar CarPlay gaat; __auto = autoscherm aangesloten, __dicht = telefoon op slot
+APP = """window.__auto=false;window.__dicht=false;window.__weg=[];window.Capacitor={isNativePlatform:()=>true,nativePromise:(p,m,o)=>{if(m==='weg')__weg.push(o);return Promise.resolve(m==='pos'?{car:__auto,achter:false}:{});}};
+Object.defineProperty(document,'hidden',{get:()=>window.__dicht});"""
+
 def main(proef, uit=None):
-    data = {'wissel': 'snelweg', 'storing': 'snelweg'}.get(proef, proef); els = json.load(open(HERE + '/weg-%s.json' % data, encoding='utf8'))
+    data = {'wissel': 'snelweg', 'storing': 'snelweg', 'auto': 'snelweg', 'laden': 'snelweg'}.get(proef, proef); els = json.load(open(HERE + '/weg-%s.json' % data, encoding='utf8'))
     A, pts = antwoord(pad(els['elements'], data == 'stad')); fout = []; d = S.Driver(7); d.fail = None; stand = {'stuk': proef == 'storing', 'n': 0}
     ok = lambda c, t: (print('OK  ' if c else 'FOUT', t), c or fout.append(t))
     with S.sync_playwright() as pw:
@@ -70,8 +74,10 @@ def main(proef, uit=None):
         if os.environ.get('TRAAG'): c.new_cdp_session(pg).send('Emulation.setCPUThrottlingRate', dict(rate=int(os.environ['TRAAG'])))     # nabootsing van een tragere telefoon
         pg.on('pageerror', lambda e: js.append(str(e))); pg.on('console', lambda m: m.type == 'error' and 'wegbeeld' in m.text and js.append(m.text))
         pg.add_init_script("localStorage.setItem('sluip.cfg',%s)" % json.dumps(json.dumps(dict(d.cfg, voice=False, sim=False, rotate=True, mapStyle=os.environ.get('KAART', 'light'), traffic=False, incidents=False, side=False))))
+        if proef == 'auto': pg.add_init_script(APP)
         def h(r):
             u = r.request.url
+            if stand.get('weg') and 'openfreemap' in u: stand['mis'] = stand.get('mis', 0) + 1; return r.abort()
             if '/routing/' in u: return r.fulfill(json=dict(routes=[A]))
             if 'overpass' in u:
                 if r.request.method == 'GET': return r.fulfill(json=dict(elements=[]))
@@ -103,6 +109,29 @@ def main(proef, uit=None):
             ok(pg.evaluate("()=>{const v=['wegBtn','rep','mute','navTop','sheet'].map(i=>[i,$(i).getBoundingClientRect()]).filter(x=>x[1].width);return !v.some(([a,p],i)=>v.some(([c,q],j)=>j>i&&p.left<q.right-1&&q.left<p.right-1&&p.top<q.bottom-1&&q.top<p.bottom-1))}"), 'klein scherm: knoppen en panelen overlappen niet')
             pg.evaluate("()=>{cfg.mapStyle='light';applyStyle()}"); pg.wait_for_timeout(3500); pg.evaluate("()=>stopNav(false)"); pg.wait_for_timeout(1200)
             ok(pg.evaluate(LAGEN) == voor and not pg.evaluate("document.body.classList.contains('weg')") and pg.evaluate('map.getPitch()<=65'), 'stoppen: kaart helemaal terug zoals voor de rit'); ok(pg.evaluate("getComputedStyle($('wegBtn')).display") == 'none', 'knop weg buiten de rit')
+        if proef == 'laden':
+            foute = "()=>Object.entries(map.style.sourceCaches).flatMap(([k,c])=>Object.values(c._tiles)).filter(t=>t.state!=='loaded').length"
+            n = stand['n']; pg.evaluate('()=>{window.__w=0;let was=Weg.shown;(function f(){if(Weg.shown!==was){__w++;was=Weg.shown;}requestAnimationFrame(f)})()}')
+            for _ in range(3): pg.evaluate('()=>{const o=simOff;setActive(Object.assign({},active,{created:Date.now()}));simOff=o;navUpdate()}'); pg.wait_for_timeout(1500)
+            ok(pg.evaluate('__w') == 0 and pg.evaluate('Weg.shown') and stand['n'] == n, 'drie keer een nieuwe route: beeld blijft staan, wegen niet opnieuw opgehaald')
+            stand['weg'] = True; pg.evaluate('()=>{simOff+=1500}'); pg.wait_for_timeout(4000); k = pg.evaluate(foute); ok(k > 0 and stand['mis'] > 0, 'geen bereik: %d kaarttegels mislukt' % k); ok(stand['mis'] < 400, 'niet blijven bestoken (%d aanvragen)' % stand['mis'])
+            stand['weg'] = False; pg.wait_for_timeout(11000); ok(pg.evaluate(foute) == 0, 'bereik terug: mislukte tegels vanzelf alsnog geladen')
+            stand['weg'] = True; pg.evaluate("()=>{cfg.mapStyle='dark';applyStyle()}"); pg.wait_for_timeout(2500); ok(not pg.evaluate('mapReady'), 'nachtkaart kan niet geladen worden'); stand['weg'] = False; pg.evaluate("()=>dispatchEvent(new Event('online'))"); pg.wait_for_timeout(5000); ok(pg.evaluate("mapReady&&!!map.getLayer('route')&&Weg.shown"), 'netwerk terug: nachtkaart met route en wegbeeld staat er')
+            q = pg.evaluate("""()=>{const L=(a,b,f)=>({a,b,lanes:f.map(x=>({dirs:['STRAIGHT'],follow:x?'STRAIGHT':''}))}),R={lanes:[L(0,900,[1,1,1]),L(1900,2300,[0,0,1]),L(2600,2700,[1,0,0])]},g=(o,v,x)=>{const q=laneNext(R,o,v,x);return q&&q.a};
+              return [g(700,28,2300),g(100,28,2300),g(1700,8,2300),g(1200,8,2300),g(2000,28,2300),laneHint(laneFor(R,2300))]}"""); ok(q == [1900, 0, 1900, None, 1900, 'gebruik de rechter rijstrook'], 'strookadvies: op 100 km/u al 1200 m vooraf, nooit van na je afslag ' + str(q))
+        if proef == 'auto':
+            pg.wait_for_timeout(2500); ok(pg.evaluate('__weg.length') == 0, 'geen auto aangesloten: niets verstuurd')
+            pg.evaluate('()=>{__auto=true}'); pg.wait_for_timeout(2500); w = pg.evaluate('__weg'); ok(len(w) == 1 and w[0]['on'] and len(w[0]['path']) > 200, 'auto aangesloten: weg een keer verstuurd')
+            D = json.loads(w[0]['data']); ok({'asph', 'dash', 'route', 'arr'} <= {f['properties']['k'] for f in D['features']}, 'wegdek, strepen, pijlen en route zitten erin'); print('     %d kB, %d vormen' % (len(w[0]['data']) / 1024, len(D['features'])))
+            ok(50 < w[0]['path'][0] < 54 and 3 < w[0]['path'][1] < 8, 'lijn staat als breedte, lengte')
+            if uit: json.dump(w[0], open(uit + '/auto.json', 'w'), separators=(',', ':'))
+            pg.evaluate('()=>{__dicht=true}'); pg.wait_for_timeout(1500); n = len(pg.evaluate('__weg')); ok(not pg.evaluate('Weg.shown') and pg.evaluate('__weg.at(-1).on'), 'telefoon op slot: auto houdt het wegbeeld')
+            pg.evaluate('()=>{simOff+=1700}'); pg.wait_for_timeout(2500); w = pg.evaluate('__weg'); ok(len(w) > n and w[-1]['on'] and 'data' in w[-1], 'verderop met telefoon op slot: nieuw stuk weg verstuurd')
+            pg.evaluate("()=>sluipCar('weg')"); pg.wait_for_timeout(300); ok(pg.evaluate("!__weg.at(-1).on&&!cfg.weg&&!store.get('sluip.cfg',{}).weg"), 'knop in de auto: gewone kaart, en onthouden')
+            pg.evaluate("()=>sluipCar('weg')"); pg.wait_for_timeout(300); ok(pg.evaluate("__weg.at(-1).on&&cfg.weg"), 'knop in de auto: terug naar wegbeeld')
+            pg.evaluate('()=>{__auto=false}'); pg.wait_for_timeout(2000); pg.evaluate('()=>{__auto=true}'); pg.wait_for_timeout(2500); ok(pg.evaluate("__weg.at(-1).on&&!!__weg.at(-1).data"), 'auto opnieuw aangesloten: weg opnieuw verstuurd')
+            pg.evaluate('()=>{__dicht=false}'); pg.wait_for_timeout(2500); ok(pg.evaluate('Weg.shown'), 'telefoon weer open: wegbeeld staat er meteen')
+            pg.evaluate('()=>stopNav(false)'); n = len(pg.evaluate('__weg')); pg.wait_for_timeout(1500); ok(len(pg.evaluate('__weg')) == n, 'rit gestopt: niets meer verstuurd')
         ok(not js, 'geen JS-fouten ' + str(js[:3])); b.close()
     print(proef, 'GOED' if not fout else 'FOUT %s' % fout); return 1 if fout else 0
 if __name__ == '__main__': sys.exit(main(*sys.argv[1:]))
