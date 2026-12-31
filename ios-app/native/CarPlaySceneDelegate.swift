@@ -631,7 +631,16 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         let src = MLNShapeSource(identifier: "sluip-weg", shape: shape, options: [.maximumZoomLevel: 15, .buffer: 64, .simplificationTolerance: 0.05])
         style.addSource(src)
         func hex(_ v: Int) -> UIColor { UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
-        let asphalt = hex(dark ? 0x3b4350 : 0x646b76), white = hex(dark ? 0xdfe5ee : 0xffffff)
+        // De weg waar je op rijdt (m = 1) valt op, alle andere wegen zijn rustiger
+        func own(_ a: NSExpression, _ b: NSExpression) -> NSExpression {
+            NSExpression(forConditional: NSPredicate(format: "m == 1"), trueExpression: a, falseExpression: b)
+        }
+        func own(_ a: Int, _ b: Int) -> NSExpression { own(NSExpression(forConstantValue: hex(a)), NSExpression(forConstantValue: hex(b))) }
+        let white = NSExpression(forConstantValue: UIColor.white)
+        let calm = dark ? 0.38 : 0.75, strength = own(NSExpression(forConstantValue: 1), NSExpression(forConstantValue: calm))
+        let asphalt = dark ? own(0x4a5464, 0x262e3a) : own(0x4b525d, 0xa3aab4)
+        let other = NSExpression(forConstantValue: hex(dark ? 0x262e3a : 0xa3aab4)), accent = NSExpression(forConstantValue: sluipAccent)
+        func fixed(_ v: Double) -> NSExpression { NSExpression(forConstantValue: v) }
         var above = style.layer(withIdentifier: "sluip-route")
         func add(_ l: MLNVectorStyleLayer, _ kind: String) {
             l.predicate = NSPredicate(format: "k == %@", kind)
@@ -639,18 +648,19 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
             if let a = above { style.insertLayer(l, above: a) } else { style.addLayer(l) }
             above = l
         }
-        func line(_ id: String, _ kind: String, _ color: UIColor, _ w: Any, round: Bool = false, opacity: Double = 1) {
+        func line(_ id: String, _ kind: String, _ color: NSExpression, _ w: Any, round: Bool = false, opacity: NSExpression? = nil) {
             let l = MLNLineStyleLayer(identifier: "sluip-weg-" + id, source: src)
-            l.lineColor = NSExpression(forConstantValue: color)
+            l.lineColor = color
             l.lineWidth = meters(w)
             l.lineCap = NSExpression(forConstantValue: round ? "round" : "butt")
             l.lineJoin = NSExpression(forConstantValue: "round")
-            l.lineOpacity = NSExpression(forConstantValue: opacity)
+            if let o = opacity { l.lineOpacity = o }
             add(l, kind)
         }
-        func fill(_ kind: String, _ color: UIColor) {
+        func fill(_ kind: String, _ color: NSExpression, opacity: NSExpression? = nil) {
             let l = MLNFillStyleLayer(identifier: "sluip-weg-" + kind, source: src)
-            l.fillColor = NSExpression(forConstantValue: color)
+            l.fillColor = color
+            if let o = opacity { l.fillOpacity = o }
             add(l, kind)
         }
         func block(_ kind: String, _ color: UIColor) {
@@ -664,14 +674,14 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         }
         // Zelfde volgorde en kleuren als wegLayers en WC in index.html
         let w: [Any] = ["get", "w"]
-        line("bUn", "bUn", asphalt, w, round: true)
-        line("mUn", "mUn", white, 0.16)
-        fill("verge", hex(dark ? 0x2f3641 : 0x7b828c))
-        fill("edge", white)
+        line("bUn", "bUn", other, w, round: true)
+        line("mUn", "mUn", white, 0.16, opacity: fixed(calm))
+        fill("verge", dark ? own(0x363f4c, 0x212833) : own(0x6a717c, 0xb4bac2))
+        fill("edge", white, opacity: strength)
         line("joint", "joint", asphalt, w, round: true)
         fill("asph", asphalt)
-        line("lane", "lane", sluipAccent, w, opacity: 0.42)
-        line("dash", "dash", white, 0.17)
+        line("lane", "lane", accent, w, opacity: fixed(0.5))
+        line("dash", "dash", white, 0.2, opacity: strength)
         let arrows = MLNSymbolStyleLayer(identifier: "sluip-weg-arr", source: src)
         arrows.iconImageName = NSExpression(forKeyPath: "i")
         arrows.iconRotation = NSExpression(forKeyPath: "r")
@@ -680,14 +690,45 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         arrows.iconAllowsOverlap = NSExpression(forConstantValue: true)
         arrows.iconIgnoresPlacement = NSExpression(forConstantValue: true)
         arrows.iconScale = meters(6.5 / 220)
+        arrows.iconOpacity = strength
         add(arrows, "arr")
-        line("rand", "route", UIColor(red: 0.024, green: 0.251, blue: 0.227, alpha: 1), 2.3, round: true, opacity: 0.9)
-        line("route", "route", sluipAccent, 1.8, round: true)
-        block("deck", hex(dark ? 0x59626f : 0xb9bec6))
-        block("top", hex(dark ? 0x434c5a : 0x737a86))
-        block("mark", white)
+        line("gloed", "route", accent, 5.2, round: true, opacity: fixed(dark ? 0.22 : 0.18))
+        line("rand", "route", NSExpression(forConstantValue: hex(dark ? 0x04302b : 0x04443d)), 3.1, round: true)
+        line("route", "route", NSExpression(forConstantValue: hex(0x19d3bd)), 2.7, round: true)
+        // pijltjes op de lijn: welke kant je op rijdt
+        style.setImage(CarMapViewController.chevron(), forName: "wg-chev")
+        let chevrons = MLNSymbolStyleLayer(identifier: "sluip-weg-chev", source: src)
+        chevrons.symbolPlacement = NSExpression(forConstantValue: "line")
+        chevrons.symbolSpacing = NSExpression(forConstantValue: 70)
+        chevrons.iconImageName = NSExpression(forConstantValue: "wg-chev")
+        chevrons.iconRotationAlignment = NSExpression(forConstantValue: "map")
+        chevrons.iconPitchAlignment = NSExpression(forConstantValue: "map")
+        chevrons.iconAllowsOverlap = NSExpression(forConstantValue: true)
+        chevrons.iconIgnoresPlacement = NSExpression(forConstantValue: true)
+        chevrons.iconScale = meters(2.1 / 96)
+        add(chevrons, "route")
+        block("deck", hex(dark ? 0x3a4452 : 0xc9ced5))
+        block("top", hex(dark ? 0x2f3845 : 0xa3aab4))
+        block("mark", .white)
         if wegVisible { wegVisible = false; wegBack.forEach { $0() }; wegBack = [] }
         NSLog("SLUIPTEST wegbeeld getekend")
+    }
+
+    static func chevron() -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 300, height: 96), format: format).image { ctx in
+            let g = ctx.cgContext
+            g.scaleBy(x: 3, y: 1)
+            g.setStrokeColor(UIColor(red: 0.016, green: 0.2, blue: 0.18, alpha: 1).cgColor)
+            g.setLineWidth(18)
+            g.setLineCap(.round)
+            g.setLineJoin(.round)
+            g.move(to: CGPoint(x: 25, y: 20))
+            g.addLine(to: CGPoint(x: 70, y: 48))
+            g.addLine(to: CGPoint(x: 25, y: 76))
+            g.strokePath()
+        }
     }
 
     // Pijl op het wegdek; zelfde vorm als arrowImg in index.html
@@ -731,16 +772,36 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
             wegBack = []
             return
         }
-        // De gewone wegen, routelijn, verkeer en wegnummers verbergen; straatnamen rechtop
+        // Tijdelijk een andere waarde; de oude komt terug bij de gewone kaart
+        func put<L: AnyObject>(_ l: L, _ key: ReferenceWritableKeyPath<L, NSExpression?>, _ value: Any) {
+            let was = l[keyPath: key]
+            l[keyPath: key] = value as? NSExpression ?? NSExpression(forConstantValue: value)
+            wegBack.append { l[keyPath: key] = was }
+        }
+        func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> UIColor { UIColor(red: r / 255, green: g / 255, blue: b / 255, alpha: 1) }
+        let water = dark ? rgb(23, 48, 74) : rgb(169, 211, 240)
+        // De gewone wegen, routelijn, verkeer en wegnummers verbergen; straatnamen klein en recht, water en gebouwen rustig
         for l in style.layers where !l.identifier.hasPrefix("sluip-weg-") {
             let kind = (l as? MLNVectorStyleLayer)?.sourceLayerIdentifier ?? "", id = l.identifier
             let sym = l as? MLNSymbolStyleLayer
             if kind == "transportation" || id.hasPrefix("sluip-") || (sym != nil && (kind.hasPrefix("water") || ["shield", "motorway", "major"].contains { id.contains($0) })) {
                 if l.isVisible { l.isVisible = false; wegBack.append { l.isVisible = true } }
             } else if let t = sym, kind == "transportation_name" {
-                let was = t.textPitchAlignment
-                t.textPitchAlignment = NSExpression(forConstantValue: "viewport")
-                wegBack.append { t.textPitchAlignment = was }
+                put(t, \.textPitchAlignment, "viewport")
+                put(t, \.textRotationAlignment, "viewport")
+                put(t, \.textFontSize, 12)
+                put(t, \.textTransform, "none")
+                put(t, \.textPadding, 26)
+                put(t, \.symbolSpacing, 700)
+                put(t, \.textColor, dark ? rgb(182, 195, 212) : rgb(74, 83, 96))
+                put(t, \.textHaloColor, dark ? rgb(13, 20, 32) : UIColor.white)
+            } else if kind == "water", let f = l as? MLNFillStyleLayer {
+                put(f, \.fillColor, water)
+            } else if kind == "waterway", let f = l as? MLNLineStyleLayer {
+                put(f, \.lineColor, water)
+            } else if kind == "building", let f = l as? MLNFillExtrusionStyleLayer {
+                put(f, \.fillExtrusionHeight, NSExpression(mglJSONObject: ["*", 0.3, ["coalesce", ["get", "render_height"], 6]] as [Any]))
+                put(f, \.fillExtrusionColor, dark ? rgb(34, 44, 59) : rgb(230, 226, 218))
             }
         }
         NSLog("SLUIPTEST wegbeeld aan")

@@ -55,7 +55,7 @@ def antwoord(p):
         if any('follow' in x for x in o): sec.append(dict(sectionType='LANES', startPointIndex=i, endPointIndex=i+1, lanes=o))
     return dict(summary=dict(lengthInMeters=round(cum[-1]), travelTimeInSeconds=round(cum[-1]/20), trafficDelayInSeconds=0), legs=[dict(points=[q(i) for i in range(len(pts))])], guidance=dict(instructions=ins), sections=sec), pts
 
-LAGEN = "()=>JSON.stringify(map.getStyle().layers.filter(l=>!/^w[A-Z]/.test(l.id)).map(l=>[l.id,(l.layout||{}).visibility||'visible',(l.layout||{})['text-pitch-alignment']||'']))"
+LAGEN = "()=>JSON.stringify(map.getStyle().layers.filter(l=>!/^w[A-Z]/.test(l.id)).map(l=>[l.id,(l.layout||{}).visibility||'visible',JSON.stringify([l.layout,l.paint],(k,v)=>k==='visibility'||k==='text-pitch-alignment'?undefined:v)]))"
 MEET = """()=>{const o={n:0,wissel:0,max:0,scheef:0,sprong:0,vals:[]};let was=Weg.shown,t0=performance.now(),b0=null;window.__m=o;const f=t=>{if(window.__klaar)return;o.n++;const dt=t-t0;if(dt>o.max)o.max=dt;if(dt>50)o.vals.push(Math.round(dt));t0=t;if(Weg.shown!==was){o.wissel++;was=Weg.shown;}
   if(Weg.shown&&shown){const w=wegSnap(shown);if(!w)o.scheef=99;else{const a=WG.to({lon:shown[0],lat:shown[1]}),b=WG.to({lon:w.p[0],lat:w.p[1]});o.scheef=Math.max(o.scheef,Math.hypot(a[0]-b[0],a[1]-b[1]));}
     if(b0!=null)o.sprong=Math.max(o.sprong,Math.abs(((shownBrg-b0+540)%360)-180)/Math.max(1,dt/16));b0=shownBrg;}requestAnimationFrame(f);};requestAnimationFrame(f);}"""
@@ -107,7 +107,12 @@ def main(proef, uit=None):
             pg.evaluate('()=>setActive(Object.assign({},active))'); pg.wait_for_timeout(3500); ok(pg.evaluate('Weg.shown&&Weg.rt===active'), 'nieuwe route: wegbeeld gaat mee')
             pg.set_viewport_size(dict(width=375, height=667)); pg.wait_for_timeout(1500); foto('klein')
             ok(pg.evaluate("()=>{const v=['wegBtn','rep','mute','navTop','sheet'].map(i=>[i,$(i).getBoundingClientRect()]).filter(x=>x[1].width);return !v.some(([a,p],i)=>v.some(([c,q],j)=>j>i&&p.left<q.right-1&&q.left<p.right-1&&p.top<q.bottom-1&&q.top<p.bottom-1))}"), 'klein scherm: knoppen en panelen overlappen niet')
-            pg.evaluate("()=>{cfg.mapStyle='light';applyStyle()}"); pg.wait_for_timeout(3500); pg.evaluate("()=>stopNav(false)"); pg.wait_for_timeout(1200)
+            # lange reistijd, snelheidsbord en centreerknop erbij: op elk scherm alles leesbaar en los van elkaar, in wegbeeld en gewone kaart
+            LOS = "()=>{$('sMin').textContent='2 u 48 min';$('sKm').textContent='243 km';$('spdV').textContent='128';$('spdL').innerHTML='<span class=lim id=limT>130</span>';$('recenter').style.display='block';const v=['wegBtn','rep','mute','v3d','recenter','navTop','speedo','limT','sEta','sMin','more','stop'].map(i=>[i,$(i)&&$(i).getBoundingClientRect()]).concat([['bron',document.querySelector('.maplibregl-ctrl-attrib').getBoundingClientRect()]]).filter(x=>x[1]&&x[1].width),f=[];v.forEach(([a,p],i)=>{if(p.left<0||p.right>innerWidth+1||p.bottom>innerHeight+1)f.push(a+' buiten beeld');v.forEach(([c,q],j)=>{if(j>i&&p.left<q.right-1&&q.left<p.right-1&&p.top<q.bottom-1&&q.top<p.bottom-1)f.push(a+'/'+c);});});return f}"
+            for b_, h_ in ((320, 693), (375, 667), (430, 932)):
+                for mode in ('wegbeeld', 'gewoon'):
+                    pg.set_viewport_size(dict(width=b_, height=h_)); pg.wait_for_timeout(900); f = pg.evaluate(LOS); foto('knoppen-%d-%s' % (b_, mode)); ok(not f, 'knoppen los van elkaar op %dx%d, %s %s' % (b_, h_, mode, f)); pg.click('#wegBtn')
+            pg.wait_for_timeout(700); pg.evaluate("()=>{$('recenter').style.display='none';cfg.mapStyle='light';applyStyle()}"); pg.wait_for_timeout(3500); pg.evaluate("()=>stopNav(false)"); pg.wait_for_timeout(1200)
             ok(pg.evaluate(LAGEN) == voor and not pg.evaluate("document.body.classList.contains('weg')") and pg.evaluate('map.getPitch()<=65'), 'stoppen: kaart helemaal terug zoals voor de rit'); ok(pg.evaluate("getComputedStyle($('wegBtn')).display") == 'none', 'knop weg buiten de rit')
         if proef == 'laden':
             foute = "()=>Object.entries(map.style.sourceCaches).flatMap(([k,c])=>Object.values(c._tiles)).filter(t=>t.state!=='loaded').length"
