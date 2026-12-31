@@ -159,8 +159,8 @@ jobs:
           cliclick c:150,700 || true; sleep 1; cliclick c:760,330 || true; sleep 1; cliclick c:518,262 || true    # nog een poging als de eerste niet aankwam
           for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do sleep 7; screencapture -x shots/car$n.png || true; done
           # kaart verslepen: de logregels laten zien wat CarPlay doorgeeft, de foto's of de kaart de vinger volgt
-          for k in 1 2; do cliclick -w 40 dd:620,330 dm:640,330 dm:660,330 dm:680,330 dm:700,330 dm:720,330 dm:740,330 dm:760,330 du:760,330 || true; sleep 2; screencapture -x shots/sleep$k.png || true; done
-          cliclick -w 40 dd:760,330 dm:740,330 dm:720,330 dm:700,330 dm:680,330 dm:660,330 dm:640,330 dm:620,330 du:620,330 || true; sleep 2; screencapture -x shots/sleep3.png || true
+          for k in 1 2; do cliclick -w 120 dd:620,330 dm:640,330 dm:660,330 dm:680,330 dm:700,330 dm:720,330 dm:740,330 dm:760,330 du:760,330 || true; sleep 2; screencapture -x shots/sleep$k.png || true; done
+          cliclick -w 120 dd:760,330 dm:740,330 dm:720,330 dm:700,330 dm:680,330 dm:660,330 dm:640,330 dm:620,330 du:620,330 || true; sleep 2; screencapture -x shots/sleep3.png || true
           for n in 19 20 21 22 23; do sleep 9; screencapture -x shots/car$n.png || true; done     # testlijst en bericht
           xcrun simctl spawn "$DEV" log show --last 6m --predicate 'eventMessage CONTAINS "SLUIPTEST"' --style compact 2>/dev/null | grep -v "log run" | tail -90 | tee shots/log.txt || true
           # daarna de app ook op de iPhone openen: de webweergave verhuist naar het iPhone-scherm
