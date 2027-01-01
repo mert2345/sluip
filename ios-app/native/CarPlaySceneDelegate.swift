@@ -1066,10 +1066,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         guard let mapTemplate = mapTemplate, mapTemplate.currentNavigationAlert == nil else { return }
         let symbol = kind == "cam" ? "camera.fill" : kind == "pol" ? "shield.fill" : kind == "werk" ? "wrench.and.screwdriver.fill" : "exclamationmark.triangle.fill"
         let ok = CPAlertAction(title: "OK", style: .default) { _ in }
-        // CarPlay tekent de tweede regel grijs (overdag slecht leesbaar) en laat geen eigen tekstkleur toe: de afstand staat daarom in de titel
-        let color: UIColor = kind == "cam" ? .systemRed : kind == "pol" ? .systemBlue : sluipAccent
-        let image = UIImage(systemName: symbol)?.withTintColor(color, renderingMode: .alwaysOriginal)
-        let alert = CPNavigationAlert(titleVariants: [sub.isEmpty ? title : title + "\n" + sub], subtitleVariants: nil, image: image, primaryAction: ok, secondaryAction: nil, duration: 6)
+        // CarPlay tekent de ondertitel grijs (overdag slecht leesbaar) en laat geen eigen kleuren toe: de afstand staat daarom in de titel.
+        // Die toont hoogstens twee regels van ongeveer 14 tekens: korte namen voor de auto, en bij een te lange naam de afstand eerst
+        var name = title
+        for (long, short) in [("Wegwerkzaamheden", "Wegwerkers"), ("Mobiele flitser", "Flitsauto"), ("Flexflitser", "Flexflits"), ("Trajectcontrole", "Traject"),
+                              ("Gevaar op de weg", "Gevaar"), ("Weg afgesloten", "Weg dicht"), ("Rijstrook dicht", "Strook dicht"),
+                              ("Hier stond eerder politie", "Eerder politie"), ("Hier flitsten ze eerder", "Eerder flits")] { name = name.replacingOccurrences(of: long, with: short) }
+        let text = name.count > 14 ? sub + "\n" + name : name + "\n" + sub
+        let alert = CPNavigationAlert(titleVariants: [text], subtitleVariants: nil, image: UIImage(systemName: symbol), primaryAction: ok, secondaryAction: nil, duration: 6)
         mapTemplate.present(navigationAlert: alert, animated: true)
     }
 
