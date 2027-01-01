@@ -250,6 +250,11 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
 
     // Rijstroken onder het afslagpaneel van CarPlay (links): de strook die je moet nemen in turquoise, de rest grijs
     var laneTop: NSLayoutConstraint?
+    var laneUnder: NSLayoutConstraint?
+    var laneBeside: NSLayoutConstraint?
+
+    // Een melding van CarPlay (±103 punten hoog, onderaan) bedekt de plek onder het afslagpaneel: dan staan de rijstroken ernaast
+    var alertUp = false { didSet { placeUnderCard(CarState.shared.text) } }
 
     // CarPlay geeft de maat van het afslagpaneel niet door: schat de onderrand uit de tekst (regels van ±17 tekens)
     func placeUnderCard(_ text: String) {
@@ -259,7 +264,11 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
             if used == 0 { used = n } else if used + 1 + n <= 17 { used += 1 + n } else { lines += 1; used = n }
         }
         lines = min(lines, 3)
-        laneTop?.constant = view.safeAreaInsets.top + 6 + 33 + CGFloat(lines) * 21 - 2
+        let under = view.safeAreaInsets.top + 6 + 33 + CGFloat(lines) * 21 - 2
+        let beside = alertUp && under + 20 > view.bounds.height - 103
+        (beside ? laneUnder : laneBeside)?.isActive = false
+        (beside ? laneBeside : laneUnder)?.isActive = true
+        laneTop?.constant = beside ? view.safeAreaInsets.top + 2 : under
     }
 
     func setupLanes() {
@@ -281,10 +290,13 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
         view.addLayoutGuide(column)
         let top = lanePanel.topAnchor.constraint(equalTo: view.topAnchor, constant: 125)
         laneTop = top
+        let under = lanePanel.centerXAnchor.constraint(equalTo: column.centerXAnchor)
+        laneUnder = under
+        laneBeside = lanePanel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 8)
         NSLayoutConstraint.activate([
             column.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 40),
             column.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
-            lanePanel.centerXAnchor.constraint(equalTo: column.centerXAnchor),
+            under,
             top
         ])
     }
@@ -1059,6 +1071,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         mapVC?.follow = true
         CarState.shared.js("start", (routeChoice.userInfo as? Int) ?? 0)
         refresh()
+    }
+
+    func mapTemplate(_ mapTemplate: CPMapTemplate, willShow navigationAlert: CPNavigationAlert) {
+        mapVC?.alertUp = true
+    }
+
+    func mapTemplate(_ mapTemplate: CPMapTemplate, didDismiss navigationAlert: CPNavigationAlert, dismissalContext: CPNavigationAlert.DismissalContext) {
+        mapVC?.alertUp = false
     }
 
     // Waarschuwing (flitser, politie, werkzaamheden) als melding van CarPlay
