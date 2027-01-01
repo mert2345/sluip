@@ -22,7 +22,8 @@ class CarMapViewController: UIViewController, MLNMapViewDelegate, CLLocationMana
     var lastLocation: CLLocation?
     var shownRoute = -1
     var styleReady = false
-    var dark = true
+    var dark = true { didSet { onDark?(dark) } }
+    var onDark: ((Bool) -> Void)?
     let me = MLNPointAnnotation()
     // Vloeiend meebewegen: de gps meet maar één keer per seconde. Tussen twee metingen rekenen we per beeldje vooruit
     // (snelheid × richting) en schuiven we de getoonde plek zacht naar die voorspelling, zodat het pijltje niet meer schokt.
@@ -864,7 +865,9 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         template.mapDelegate = self
         template.automaticallyHidesNavigationBar = false
         template.guidanceBackgroundColor = UIColor(red: 0.06, green: 0.08, blue: 0.09, alpha: 1)
-        template.tripEstimateStyle = .dark
+        // Het vak met de aankomsttijd is doorzichtig: op de lichte dagkaart is witte tekst slecht te lezen
+        template.tripEstimateStyle = vc.dark ? .dark : .light
+        vc.onDark = { [weak template] dark in template?.tripEstimateStyle = dark ? .dark : .light }
         func button(_ symbol: String, _ action: @escaping () -> Void) -> CPMapButton {
             let b = CPMapButton { _ in action() }
             b.image = UIImage(systemName: symbol)
