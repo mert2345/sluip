@@ -159,7 +159,7 @@ jobs:
           cliclick c:150,700 || true; sleep 1; cliclick c:760,330 || true; sleep 1; cliclick c:518,262 || true    # nog een poging als de eerste niet aankwam
           # eenmalig: elke 2 s het autoscherm, zodat elke melding op foto staat
           (for m in $(seq 100 220); do screencapture -x -R405,125,410,250 shots/vlug$m.png || true; sleep 2; done) &
-          for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do sleep 7; screencapture -x shots/car$n.png || true; done
+          for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do sleep 7; done
           # kaart verslepen: de logregels laten zien wat CarPlay doorgeeft, de foto's of de kaart de vinger volgt
           for k in 1 2; do cliclick -w 120 dd:620,330 dm:640,330 dm:660,330 dm:680,330 dm:700,330 dm:720,330 dm:740,330 dm:760,330 du:760,330 || true; sleep 2; screencapture -x shots/sleep$k.png || true; done
           cliclick -w 120 dd:760,330 dm:740,330 dm:720,330 dm:700,330 dm:680,330 dm:660,330 dm:640,330 dm:620,330 du:620,330 || true; sleep 2; screencapture -x shots/sleep3.png || true
