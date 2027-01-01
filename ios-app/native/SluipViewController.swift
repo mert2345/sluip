@@ -40,6 +40,12 @@ class SluipViewController: CAPBridgeViewController {
         run(100, "weg uit", "return await window.Capacitor.nativePromise('SluipLive','weg',{on:false});")
         run(112, "weg aan", "return await window.Capacitor.nativePromise('SluipLive','weg',{on:true});")
         run(34, "rit", "await window.Capacitor.nativePromise('SluipLive','route',{pts:\(pts),dest:'Testbestemming'}); await window.Capacitor.nativePromise('SluipLive','marks',{k:['cam','werk','pol'],p:[37.7866,-122.4078,37.7885,-122.4082,37.7863,-122.4100]}); await window.Capacitor.nativePromise('SluipLive','pos',{lat:37.7861,lon:-122.4118,heading:80,distM:350,remS:300,leftM:2100,lanes:'-90>-90;0;0/90>90;90>90'}); return await window.Capacitor.nativePromise('SluipLive','update',{symbol:'arrow.turn.up.right',dist:'350 m',road:'Geary Street',eta:'12:00',left:'5 min',dest:'Testbestemming',text:'Sla rechtsaf · Geary Street',distM:350,remS:300,leftM:2100});")
+        // Na 65 s van nacht naar dag, midden in de rit: zo komen beide kaarten en het omschakelen zelf in beeld
+        DispatchQueue.main.asyncAfter(deadline: .now() + 65) {
+            let car = UIApplication.shared.connectedScenes.compactMap({ $0.delegate as? CarPlaySceneDelegate }).first
+            car?.mapVC?.overrideUserInterfaceStyle = .light
+            NSLog("SLUIPTEST dagkaart gevraagd, CarPlay %@", car == nil ? "ontbreekt" : "aanwezig")
+        }
         // Slepen rechtstreeks aan de CarPlay-code doorgeven: vijf stapjes naar rechts, vijf naar links, vanuit het wegbeeld tijdens de rit
         DispatchQueue.main.asyncAfter(deadline: .now() + 162) {
             guard let car = UIApplication.shared.connectedScenes.compactMap({ $0.delegate as? CarPlaySceneDelegate }).first, let template = car.mapTemplate else { NSLog("SLUIPTEST sleepproef: geen CarPlay"); return }
