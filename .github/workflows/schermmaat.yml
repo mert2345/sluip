@@ -1,197 +1,77 @@
-# Eenmalige proef: Sluip op een smal en een breed autoscherm. Alleen op de tak proef-schermmaat; gebruikt geen sleutels en uploadt niets naar Apple.
+# Eenmalige proef: welke manier opent het CarPlay-scherm in een andere maat? Alleen op de tak proef-schermmaat.
 name: schermmaat
 on:
   push:
     branches: [proef-schermmaat]
-permissions:
-  contents: read
+permissions: {}
 jobs:
   kijk:
-    name: ${{ matrix.naam }}
     runs-on: macos-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { naam: smal, w: 748, h: 456, s: 2 }
-          - { naam: breed, w: 1920, h: 720, s: 3 }
-    defaults:
-      run:
-        working-directory: ios-app
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          persist-credentials: false     # het GitHub-token blijft niet in de map staan; geen enkele stap hoeft te pushen
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 22
-      - name: Omgeving tonen
-        run: |
-          sw_vers
-          xcodebuild -version
-          node -v
-      - name: Afhankelijkheden installeren
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: iOS-project aanmaken
-        run: |
-          npx cap add ios
-          npx cap sync ios
-          ls ios/App
-      - name: App-icoon van Sluip plaatsen
-        run: |
-          # Capacitor levert één icoon van 1024 px mee; dat vervangen we door het onze (zonder doorzichtigheid, anders weigert Apple de upload)
-          SET=ios/App/App/Assets.xcassets/AppIcon.appiconset
-          ls -l "$SET"
-          [ "$(ls "$SET"/*.png | wc -l | tr -d ' ')" = "1" ] || { echo "::error::Verwacht precies één icoonbestand in $SET"; exit 1; }
-          cp native/AppIcon.png "$(ls "$SET"/*.png)"
-          sips -g pixelWidth -g hasAlpha "$(ls "$SET"/*.png)"
-      - name: Rechten en achtergrondmodi instellen
-        run: |
-          PLIST=ios/App/App/Info.plist
-          PB=/usr/libexec/PlistBuddy
-          $PB -c "Add :NSLocationWhenInUseUsageDescription string 'Sluip gebruikt je locatie om je route te tonen en te navigeren.'" $PLIST || true
-          $PB -c "Add :NSLocationAlwaysAndWhenInUseUsageDescription string 'Sluip gebruikt je locatie op de achtergrond om te blijven navigeren als het scherm uit staat.'" $PLIST || true
-          $PB -c "Add :NSSpeechRecognitionUsageDescription string 'Sluip gebruikt spraakherkenning om je route in te spreken.'" $PLIST || true
-          $PB -c "Add :NSMicrophoneUsageDescription string 'Sluip gebruikt de microfoon om je route in te spreken.'" $PLIST || true
-          $PB -c "Add :ITSAppUsesNonExemptEncryption bool false" $PLIST || true
-          $PB -c "Add :UIBackgroundModes array" $PLIST || true
-          $PB -c "Add :UIBackgroundModes:0 string location" $PLIST || true
-          $PB -c "Add :UIBackgroundModes:1 string audio" $PLIST || true
-          $PB -c "Print" $PLIST | head -60
-      - name: Live Activity toevoegen (vergrendelscherm en CarPlay-dashboard)
-        run: |
-          ruby -e "require 'xcodeproj'" 2>/dev/null || gem install xcodeproj -v 1.28.1 --user-install --no-document     # vaste versie: geen onverwachte nieuwe uitgave in de taak die de Apple-sleutel gebruikt
-          ruby native/add_widget.rb
-          SB=ios/App/App/Base.lproj/Main.storyboard
-          grep -q 'CAPBridgeViewController' $SB || { echo "::error::CAPBridgeViewController niet gevonden in het storyboard"; exit 1; }
-          sed -i '' -e '/CAPBridgeViewController/s/customModule="Capacitor"/customModule="App" customModuleProvider="target"/' -e 's/customClass="CAPBridgeViewController"/customClass="SluipViewController"/' $SB
-          grep -n 'SluipViewController' $SB
-          /usr/libexec/PlistBuddy -c "Add :NSSupportsLiveActivities bool true" ios/App/App/Info.plist || true
-          # CarPlay: schermen aanmelden (iPhone-venster en CarPlay-venster)
-          python3 - <<'PY'
-          import plistlib
-          p='ios/App/App/Info.plist'
-          d=plistlib.load(open(p,'rb'))
-          m=d.setdefault('UIApplicationSceneManifest',{})
-          m['UIApplicationSupportsMultipleScenes']=True
-          c=m.setdefault('UISceneConfigurations',{})
-          # het iPhone-scherm van Capacitor zelf laten staan; alleen als het ontbreekt een eigen aanmelden
-          c.setdefault('UIWindowSceneSessionRoleApplication',[{'UISceneConfigurationName':'Phone','UISceneDelegateClassName':'$(PRODUCT_MODULE_NAME).PhoneSceneDelegate','UISceneStoryboardFile':'Main'}])
-          c['CPTemplateApplicationSceneSessionRoleApplication']=[{'UISceneClassName':'CPTemplateApplicationScene','UISceneConfigurationName':'Default Configuration','UISceneDelegateClassName':'$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate'}]
-          # CarPlay-dashboard (afslag naast de muziek, met Thuis/Werk-snelknoppen)
-          c['CPTemplateApplicationDashboardSceneSessionRoleApplication']=[{'UISceneClassName':'CPTemplateApplicationDashboardScene','UISceneConfigurationName':'Dashboard','UISceneDelegateClassName':'$(PRODUCT_MODULE_NAME).DashboardSceneDelegate'}]
-          d['CPSupportsDashboardNavigationScene']=True
-          plistlib.dump(d,open(p,'wb'))
-          # dezelfde naam als het iPhone-scherm: de AppDelegate van Capacitor vraagt elk scherm op onder de naam 'Default Configuration'
-          print('Schermen aangemeld:',list(d['UIApplicationSceneManifest']['UISceneConfigurations']))
-          PY
-          # De AppDelegate van Capacitor wijst elk scherm aan zijn eigen SceneDelegate toe; het CarPlay-scherm moet naar de onze
-          python3 - <<'PY'
-          import re
-          p='ios/App/App/AppDelegate.swift';t=open(p).read()
-          m=re.search(r'configurationForConnecting[^{]*\{\n',t)
-          if m and 'CarPlaySceneDelegate' not in t:
-              ins='        if connectingSceneSession.role == .carTemplateApplication {\n            let car = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)\n            car.delegateClass = CarPlaySceneDelegate.self\n            return car\n        }\n'
-              ins+='        if connectingSceneSession.role.rawValue == "CPTemplateApplicationDashboardSceneSessionRoleApplication" {\n            let dash = UISceneConfiguration(name: "Dashboard", sessionRole: connectingSceneSession.role)\n            dash.delegateClass = DashboardSceneDelegate.self\n            return dash\n        }\n'
-              t=t[:m.end()]+ins+t[m.end():]
-              if 'import CarPlay' not in t: t='import CarPlay\n'+t
-              open(p,'w').write(t);print('AppDelegate aangepast')
-          else: print('AppDelegate niet aangepast (methode ontbreekt of al gedaan)')
-          PY
-          grep -n -A19 'configurationForConnecting' ios/App/App/AppDelegate.swift || true
-          # Het iPhone-scherm gebruikt de gedeelde webweergave (met onze plugin) in plaats van een kale Capacitor-weergave
-          grep -q 'rootViewController = CAPBridgeViewController()' ios/App/App/SceneDelegate.swift || { echo "::error::SceneDelegate van Capacitor is anders dan verwacht"; cat ios/App/App/SceneDelegate.swift; exit 1; }
-          sed -i '' 's/window?.rootViewController = CAPBridgeViewController()/SluipWeb.detach(); window?.rootViewController = SluipWeb.shared/' ios/App/App/SceneDelegate.swift
-          grep -n 'SluipWeb' ios/App/App/SceneDelegate.swift
-          xcodebuild -list -project ios/App/App.xcodeproj
-      - name: Projectsoort bepalen
-        id: proj
-        run: |
-          if [ -d ios/App/App.xcworkspace ]; then echo "arg=-workspace ios/App/App.xcworkspace" >> $GITHUB_OUTPUT; else echo "arg=-project ios/App/App.xcodeproj" >> $GITHUB_OUTPUT; fi
-      - name: Proefdraaien
-        run: |
-          set -o pipefail
-          xcodebuild ${{ steps.proj.outputs.arg }} -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES AD_HOC_CODE_SIGNING_ALLOWED=YES DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= build 2>&1 | tee sim.log | tail -15 || { echo '---- fouten ----'; grep -E 'error:|error ' sim.log | sort -u | head -60; exit 1; }
-          APP=$(find build/sim/Build/Products -maxdepth 2 -name App.app | head -1)
+      - run: |
+          set +e; mkdir -p s
           DEV=$(xcrun simctl list devices available | grep -E 'iPhone 1[5-9]|iPhone Air' | head -1 | grep -oE '[0-9A-F-]{36}')
-          echo "Simulator: $DEV, app: $APP"
-          xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
-          xcrun simctl install "$DEV" "$APP"
-          xcrun simctl privacy "$DEV" grant location-always nl.mertakay.sluip || true
-          xcrun simctl location "$DEV" set 52.37,4.90 || true
-          mkdir -p shots
-          # app kort starten (wekt de simulator) en weer afsluiten, zodat de CarPlay-proef zonder open iPhone-app begint
-          xcrun simctl launch "$DEV" nl.mertakay.sluip; sleep 20; xcrun simctl terminate "$DEV" nl.mertakay.sluip || true; sleep 3
-          xcrun simctl spawn "$DEV" log show --last 4m --predicate 'eventMessage CONTAINS "SLUIPTEST"' --style compact 2>/dev/null | grep -v "log run" | tail -12 || true
-          set +e
-          W=${{ matrix.w }}; H=${{ matrix.h }}; SC=${{ matrix.s }}
-          cat > lees.swift <<'A'
-          import Vision
-          import AppKit
-          let img = NSImage(contentsOfFile: CommandLine.arguments[1])!.cgImage(forProposedRect: nil, context: nil, hints: nil)!
-          let r = VNRecognizeTextRequest(); r.recognitionLevel = .accurate; r.usesLanguageCorrection = false
-          try! VNImageRequestHandler(cgImage: img).perform([r])
-          for o in r.results ?? [] { let b = o.boundingBox; print(Int(b.midX * CGFloat(img.width)), Int((1 - b.midY) * CGFloat(img.height)), o.topCandidates(1).first?.string ?? "") }
-          A
-          swiftc lees.swift -o lees 2>&1 | tail -3
-          brew install cliclick >/dev/null 2>&1
+          (brew install cliclick >/dev/null 2>&1) &
           defaults write com.apple.iphonesimulator CarPlayExtraOptions -bool YES
-          open -a Simulator --args -CurrentDeviceUDID "$DEV"; sleep 25
+          xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
+          open -a Simulator --args -CurrentDeviceUDID "$DEV"; wait; sleep 25
           osascript -e 'tell application "Simulator" to activate'
-          cat > maat.applescript <<'A'
+          cat > v.applescript <<'A'
           on run a
+          set wijze to item 4 of a
           tell application "System Events" to tell process "Simulator"
+            set frontmost to true
             set m to menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1
             click (first menu item of m whose name starts with "CarPlay")
-            delay 6
-            tell window "TV Out Extended Setup"
-              repeat with i from 1 to 2
-                set focused of text field i to true
-                set value of text field i to item i of a
-                keystroke tab
-                delay 1
-              end repeat
-              set focused of combo box 1 to true
-              keystroke "a" using command down
-              keystroke (item 3 of a)
-              keystroke tab
-              delay 1
-              set r to (value of text field 1 as text) & " " & (value of text field 2 as text) & " " & (value of combo box 1 as text)
-              click button "Run"
-            end tell
-            delay 15
-            set w to first window whose name contains "– CarPlay"
-            set position of w to {20, 40}
+            delay 5
+            set w to window "TV Out Extended Setup"
             perform action "AXRaise" of w
-            delay 1
-            set {x, y} to position of w
-            set {b, h} to size of w
-            return r & " venster " & x & "," & y & "," & b & "," & h
+            if wijze is not "standaard" then
+              repeat with i from 1 to 3
+                if i < 3 then
+                  set e to text field i of w
+                else
+                  set e to combo box 1 of w
+                end if
+                set focused of e to true
+                delay 0.5
+                if wijze is "waarde" then
+                  set value of e to item i of a
+                else
+                  keystroke "a" using command down
+                  delay 0.3
+                  keystroke (item i of a)
+                end if
+                delay 0.3
+                keystroke tab
+                delay 0.5
+              end repeat
+            end if
+            set {x, y} to position of button "Run" of w
+            set {b, h} to size of button "Run" of w
+            return (value of text field 1 of w as text) & " " & (value of text field 2 of w as text) & " " & (value of combo box 1 of w as text) & " run " & (x + b div 2) & "," & (y + h div 2)
           end tell
           end run
           A
-          osascript maat.applescript $W $H $SC 2>&1 | tee shots/maat.txt
-          R=$(grep -oE '[0-9]+,[0-9]+,[0-9]+,[0-9]+$' shots/maat.txt); echo "venster: $R"
-          xcrun simctl io "$DEV" enumerate 2>/dev/null | grep -A8 -i "carplay" | head -30 > shots/schermen.txt
-          screencapture -x shots/begin.png
-          [ -n "$R" ] || { osascript -e 'tell application "System Events" to tell process "Simulator" to get {name, position, size} of every window' | tee shots/windows.txt; exit 1; }
-          IFS=, read X Y B HH <<< "$R"
-          cliclick c:$((X+B/2)),$((Y+12)); sleep 20      # titelbalk: venster actief maken
-          xcrun simctl location "$DEV" start --speed=25 --interval=1 $(python3 -c "import json;p=json.load(open('../tests/sim/weg-auto.json'))['path'];print(' '.join('%.6f,%.6f'%(p[i],p[i+1]) for i in range(0,len(p),10)))") || true
-          for p in 1 2 3; do
-            screencapture -x shots/thuis$p.png; ./lees shots/thuis$p.png > shots/tekst$p.txt
-            read CX CY <<< "$(awk -v x=$X -v y=$Y -v b=$B -v h=$HH '$3 ~ /^Slu/ && $1>x && $1<x+b && $2>y && $2<y+h {print $1,$2-26; exit}' shots/tekst$p.txt)"
-            echo "Sluip-pictogram: $CX $CY"
-            [ -n "$CX" ] || break
-            cliclick c:$CX,$CY; sleep 5
-          done
-          for n in $(seq 100 215); do screencapture -x -R$R shots/foto$n.png; sleep 1; done
-          xcrun simctl spawn "$DEV" log show --last 8m --predicate 'eventMessage CONTAINS "SLUIPTEST"' --style compact 2>/dev/null | grep -v "log run" | tail -90 | tee shots/log.txt || true
-          ls shots | wc -l; ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep App-
-          xcrun simctl shutdown "$DEV"; exit 0
+          V='tell application "System Events" to tell process "Simulator" to get {name, position, size} of every window'
+          probeer() {
+            echo "== $1: $2 $3 $4 $5 klik=$6"; u=$(osascript v.applescript "$2" "$3" "$4" "$5" 2>&1); echo "$u"
+            screencapture -x s/$1-voor.png
+            if [ "$6" = muis ]; then cliclick c:${u##* run }; else osascript -e 'tell application "System Events" to tell process "Simulator" to click button "Run" of window "TV Out Extended Setup"' 2>&1; fi
+            for t in 10 25 40; do sleep $([ $t = 10 ] && echo 10 || echo 15); echo "na $t s: $(osascript -e "$V" 2>&1)"; done
+            screencapture -x s/$1-na.png; defaults read com.apple.iphonesimulator | grep -iE "external|carplay|width|height|scale"
+            osascript -e 'tell application "System Events" to tell process "Simulator" to click menu item "Disabled" of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1' >/dev/null 2>&1; sleep 6
+          }
+          ( probeer 1 800 480 2 standaard ax
+            probeer 2 800 480 2 standaard muis
+            probeer 3 748 456 2 toetsen muis
+            probeer 4 1920 720 3 toetsen muis
+            probeer 5 1920 720 2 waarde muis
+            xcrun simctl spawn "$DEV" log show --last 6m --style compact --predicate 'process == "CarPlay" OR process == "carkitd"' 2>/dev/null | grep -iE "error|fail|screen" | tail -30 ) 2>&1 | tee s/uitslag.txt
+          exit 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: scherm-${{ matrix.naam }}
-          path: ios-app/shots
+          name: maat
+          path: s
