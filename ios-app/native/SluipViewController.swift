@@ -41,11 +41,11 @@ class SluipViewController: CAPBridgeViewController {
         run(112, "weg aan", "return await window.Capacitor.nativePromise('SluipLive','weg',{on:true});")
         run(34, "rit", "await window.Capacitor.nativePromise('SluipLive','route',{pts:\(pts),dest:'Testbestemming'}); await window.Capacitor.nativePromise('SluipLive','marks',{k:['cam','werk','pol'],p:[37.7866,-122.4078,37.7885,-122.4082,37.7863,-122.4100]}); await window.Capacitor.nativePromise('SluipLive','pos',{lat:37.7861,lon:-122.4118,heading:80,distM:350,remS:300,leftM:2100,lanes:'-90>-90;0;0/90>90;90>90'}); return await window.Capacitor.nativePromise('SluipLive','update',{symbol:'arrow.turn.up.right',dist:'350 m',road:'Geary Street',eta:'12:00',left:'5 min',dest:'Testbestemming',text:'Sla rechtsaf · Geary Street',distM:350,remS:300,leftM:2100});")
         // De langste namen overdag, en 's nachts een naam die niet in te korten is; de tijden vallen samen met de foto's in ios.yml
-        for (after, name, kind) in [(92.0, "Wegwerkzaamheden", "werk"), (107.0, "Hier stond eerder politie", "pol"), (122.0, "Mobiele flitser 100", "cam"), (137.0, "Onbekende lange melding", "let")] {
+        for (after, name, kind) in [(92.0, "Trajectcontrole 100", "cam"), (100.0, "Flexflitser 100", "cam"), (108.0, "Gevaar op de weg", "let"), (116.0, "Weg afgesloten", "werk"), (124.0, "Rijstrook dicht", "werk"), (132.0, "Hier flitsten ze eerder", "cam"), (140.0, "Wateroverlast", "let"), (148.0, "Onbekende lange melding", "let")] {
             run(after, "melding " + name, "return await window.Capacitor.nativePromise('SluipLive','alert',{title:'\(name)',sub:'over 1,2 km',kind:'\(kind)'});")
         }
         // Midden in de rit van nacht naar dag (65 s) en weer terug (135 s): zo komen beide kaarten en het omschakelen zelf in beeld
-        for (after, style, name) in [(65.0, UIUserInterfaceStyle.light, "dagkaart"), (135.0, .dark, "nachtkaart")] {
+        for (after, style, name) in [(65.0, UIUserInterfaceStyle.light, "dagkaart"), (156.0, .dark, "nachtkaart")] {
             DispatchQueue.main.asyncAfter(deadline: .now() + after) {
                 let car = UIApplication.shared.connectedScenes.compactMap({ $0.delegate as? CarPlaySceneDelegate }).first
                 car?.mapVC?.overrideUserInterfaceStyle = style
