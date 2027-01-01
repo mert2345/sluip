@@ -1,0 +1,73 @@
+# Eenmalige proef: hoe stel je in de simulator een ander CarPlay-schermformaat in? Alleen op de tak proef-schermmaat.
+name: schermmaat
+on:
+  push:
+    branches: [proef-schermmaat]
+permissions: {}
+jobs:
+  kijk:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          mkdir -p s; S='tell application "System Events" to tell process "Simulator" to'
+          DEV=$(xcrun simctl list devices available | grep -E 'iPhone 1[5-9]|iPhone Air' | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcodebuild -version | tee s/info.txt
+          defaults write com.apple.iphonesimulator CarPlayExtraOptions -bool YES
+          xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
+          open -a Simulator --args -CurrentDeviceUDID "$DEV"; sleep 25
+          osascript -e 'tell application "Simulator" to activate' || true
+          defaults read com.apple.iphonesimulator > s/def1.txt || true
+          osascript -e "$S click menu item \"CarPlay\" of menu 1 of menu item \"External Displays\" of menu 1 of menu bar item \"I/O\" of menu bar 1" || true
+          sleep 12; screencapture -x s/a1.png
+          osascript -e "$S get {name, role, subrole, position, size} of every window" | tee s/win1.txt || true
+          osascript -e "$S get entire contents of every window" | tr ',' '\n' > s/ui1.txt || true
+          cat > v.applescript <<'A'
+          on run a
+          tell application "System Events" to tell process "Simulator"
+            set r to ""
+            repeat with w in windows
+              set n to 0
+              repeat with e in (entire contents of w)
+                try
+                  set c to (role of e) as text
+                  set r to r & (name of w) & " | " & c & " | " & (description of e) & " | "
+                  try
+                    set r to r & ((name of e) as text) & " | "
+                  end try
+                  try
+                    set r to r & ((value of e) as text)
+                  end try
+                  set r to r & linefeed
+                  if c is "AXTextField" or c is "AXComboBox" then
+                    set n to n + 1
+                    if (count of a) ≥ n then
+                      set focused of e to true
+                      set value of e to item n of a
+                      try
+                        perform action "AXConfirm" of e
+                      end try
+                    end if
+                  end if
+                end try
+              end repeat
+            end repeat
+            return r
+          end tell
+          end run
+          A
+          osascript v.applescript > s/velden1.txt 2>&1 || true
+          osascript v.applescript 1920 720 3 > s/velden2.txt 2>&1 || true
+          sleep 3; screencapture -x s/a2.png
+          for b in Start Connect OK Apply Done Open Run; do osascript -e "$S click (first button of window 1 whose name is \"$b\")" >> s/knop.txt 2>&1 || true; done
+          osascript -e "$S key code 36" || true
+          sleep 12; screencapture -x s/a3.png
+          osascript -e "$S get {name, role, position, size} of every window" | tee s/win2.txt || true
+          osascript v.applescript > s/velden3.txt 2>&1 || true
+          xcrun simctl io "$DEV" enumerate > s/schermen.txt 2>&1 || true
+          defaults read com.apple.iphonesimulator > s/def2.txt || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: maat
+          path: s
