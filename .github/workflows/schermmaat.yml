@@ -15,7 +15,6 @@ jobs:
       matrix:
         include:
           - { naam: smal, w: 748, h: 456, s: 2 }
-          - { naam: breed, w: 1920, h: 720, s: 3 }
     defaults:
       run:
         working-directory: ios-app
@@ -170,12 +169,18 @@ jobs:
           IFS=, read X Y B HH <<< "$R"
           cliclick c:$((X+B/2)),$((Y+12)); sleep 20      # titelbalk: venster actief maken
           xcrun simctl location "$DEV" start --speed=25 --interval=1 $(python3 -c "import json;p=json.load(open('../tests/sim/weg-auto.json'))['path'];print(' '.join('%.6f,%.6f'%(p[i],p[i+1]) for i in range(0,len(p),10)))") || true
-          for p in 1 2 3; do
+          for p in 1 2 3 4 5; do
             screencapture -x shots/thuis$p.png; ./lees shots/thuis$p.png > shots/tekst$p.txt
             read CX CY <<< "$(awk -v x=$X -v y=$Y -v b=$B -v h=$HH '$3 ~ /^Slu/ && $1>x && $1<x+b && $2>y && $2<y+h {print $1,$2-26; exit}' shots/tekst$p.txt)"
             echo "Sluip-pictogram: $CX $CY"
             [ -n "$CX" ] || break
-            cliclick c:$CX,$CY; sleep 5
+            case $p in
+              1) cliclick c:$CX,$CY;;
+              2) cliclick m:$CX,$CY w:300 dd:$CX,$CY w:250 du:$CX,$CY;;
+              3) cliclick c:$((X+53)),$((Y+155));;                                  # klein pictogram in de zijbalk
+              4) cliclick m:$((X+53)),$((Y+155)) w:300 dd:$((X+53)),$((Y+155)) w:250 du:$((X+53)),$((Y+155));;
+              5) cliclick c:$((CX+155)),$((CY-85)); sleep 5; screencapture -x shots/agenda.png;;  # reageert een andere app wel?
+            esac; sleep 8
           done
           for n in $(seq 100 215); do screencapture -x -R$R shots/foto$n.png; sleep 1; done
           xcrun simctl spawn "$DEV" log show --last 8m --predicate 'eventMessage CONTAINS "SLUIPTEST"' --style compact 2>/dev/null | grep -v "log run" | tail -90 | tee shots/log.txt || true
