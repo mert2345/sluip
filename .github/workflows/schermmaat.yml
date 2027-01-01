@@ -18,51 +18,61 @@ jobs:
           open -a Simulator --args -CurrentDeviceUDID "$DEV"; sleep 25
           osascript -e 'tell application "Simulator" to activate' || true
           defaults read com.apple.iphonesimulator > s/def1.txt || true
-          osascript -e "$S click menu item \"CarPlay\" of menu 1 of menu item \"External Displays\" of menu 1 of menu bar item \"I/O\" of menu bar 1" || true
-          sleep 12; screencapture -x s/a1.png
-          osascript -e "$S get {name, role, subrole, position, size} of every window" | tee s/win1.txt || true
-          osascript -e "$S get entire contents of every window" | tr ',' '\n' > s/ui1.txt || true
+          M='menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1'
+          osascript -e "$S get name of every menu item of $M" 2>&1 | tee s/menu.txt || true
+          osascript -e "$S click (first menu item of $M whose name starts with \"CarPlay\")" 2>&1 | tee -a s/menu.txt || true
+          sleep 10; screencapture -x s/a1.png
           cat > v.applescript <<'A'
           on run a
+          set r to ""
           tell application "System Events" to tell process "Simulator"
-            set r to ""
             repeat with w in windows
+              set r to r & "== venster " & (name of w as text) & linefeed
               set n to 0
-              repeat with e in (entire contents of w)
+              set L to entire contents of w
+              repeat with i from 1 to count of L
+                set e to item i of L
+                set c to "?"
                 try
                   set c to (role of e) as text
-                  set r to r & (name of w) & " | " & c & " | " & (description of e) & " | "
-                  try
-                    set r to r & ((name of e) as text) & " | "
-                  end try
-                  try
-                    set r to r & ((value of e) as text)
-                  end try
-                  set r to r & linefeed
-                  if c is "AXTextField" or c is "AXComboBox" then
-                    set n to n + 1
-                    if (count of a) ≥ n then
+                end try
+                set r to r & c
+                try
+                  set r to r & " | " & ((name of e) as text)
+                end try
+                try
+                  set r to r & " | " & ((description of e) as text)
+                end try
+                try
+                  set r to r & " | " & ((value of e) as text)
+                end try
+                set r to r & linefeed
+                if c is "AXTextField" or c is "AXComboBox" then
+                  set n to n + 1
+                  if (count of a) ≥ n then
+                    try
                       set focused of e to true
                       set value of e to item n of a
-                      try
-                        perform action "AXConfirm" of e
-                      end try
-                    end if
+                    on error m
+                      set r to r & "  fout: " & m & linefeed
+                    end try
+                    key code 48
+                    delay 0.5
                   end if
-                end try
+                end if
               end repeat
             end repeat
-            return r
           end tell
+          return r
           end run
           A
+          osascript -e "$S get {name, role, subrole, position, size} of every window" 2>&1 | tee s/win1.txt || true
           osascript v.applescript > s/velden1.txt 2>&1 || true
           osascript v.applescript 1920 720 3 > s/velden2.txt 2>&1 || true
           sleep 3; screencapture -x s/a2.png
-          for b in Start Connect OK Apply Done Open Run; do osascript -e "$S click (first button of window 1 whose name is \"$b\")" >> s/knop.txt 2>&1 || true; done
           osascript -e "$S key code 36" || true
           sleep 12; screencapture -x s/a3.png
-          osascript -e "$S get {name, role, position, size} of every window" | tee s/win2.txt || true
+          osascript -e "$S get {name, role, position, size} of every window" 2>&1 | tee s/win2.txt || true
           osascript v.applescript > s/velden3.txt 2>&1 || true
           xcrun simctl io "$DEV" enumerate > s/schermen.txt 2>&1 || true
           defaults read com.apple.iphonesimulator > s/def2.txt || true
