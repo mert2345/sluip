@@ -1066,7 +1066,10 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPM
         guard let mapTemplate = mapTemplate, mapTemplate.currentNavigationAlert == nil else { return }
         let symbol = kind == "cam" ? "camera.fill" : kind == "pol" ? "shield.fill" : kind == "werk" ? "wrench.and.screwdriver.fill" : "exclamationmark.triangle.fill"
         let ok = CPAlertAction(title: "OK", style: .default) { _ in }
-        let alert = CPNavigationAlert(titleVariants: [title], subtitleVariants: [sub], image: UIImage(systemName: symbol), primaryAction: ok, secondaryAction: nil, duration: 6)
+        // CarPlay tekent de tweede regel grijs (overdag slecht leesbaar) en laat geen eigen tekstkleur toe: de afstand staat daarom in de titel
+        let color: UIColor = kind == "cam" ? .systemRed : kind == "pol" ? .systemBlue : sluipAccent
+        let image = UIImage(systemName: symbol)?.withTintColor(color, renderingMode: .alwaysOriginal)
+        let alert = CPNavigationAlert(titleVariants: [sub.isEmpty ? title : title + "\n" + sub], subtitleVariants: nil, image: image, primaryAction: ok, secondaryAction: nil, duration: 6)
         mapTemplate.present(navigationAlert: alert, animated: true)
     }
 
